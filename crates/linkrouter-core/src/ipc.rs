@@ -70,6 +70,29 @@ pub enum Request {
     WatchBrowserState { generation: u64 },
     /// What would happen to a link, without opening it (the extension popup).
     Explain { url: String },
+    /// Routing history, newest first.
+    History { search: String, limit: u32 },
+    ClearHistory,
+    /// "Open in browser" on a history entry, while the full link is still in memory.
+    OpenFromHistory { id: i64 },
+}
+
+/// One routed link in the history. `link` has no query values or tokens,
+/// or is only the site name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HistoryEntry {
+    pub id: i64,
+    pub at: u64,
+    pub link: String,
+    pub source: String,
+    pub rule: Option<String>,
+    pub app: Option<String>,
+    pub category: Option<String>,
+    pub destination: String,
+    pub ok: bool,
+    pub detail: String,
+    /// The full link is still in memory, so "Open in browser" works.
+    pub can_open: bool,
 }
 
 /// What the extension holds. No paths, arguments or rules.
@@ -104,6 +127,7 @@ pub enum Response {
     BrowserState(BrowserState),
     /// The answer to `Explain`.
     Explained { decision: Box<Decision> },
+    History { entries: Vec<HistoryEntry> },
     Done { message: String },
     Error { message: String },
 }

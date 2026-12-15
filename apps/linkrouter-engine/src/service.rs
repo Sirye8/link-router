@@ -18,7 +18,7 @@ use linkrouter_core::state::{State, unix_now};
 use linkrouter_core::{Context, Decision, Outcome, Router};
 use linkrouter_windows::setup::{Log, load_with};
 
-use crate::net;
+use crate::{history, net};
 
 /// How long a resolved short link is remembered. Invitations expire.
 const RESOLVE_CACHE: Duration = Duration::from_secs(5 * 60);
@@ -51,6 +51,8 @@ const MAX_HELD: usize = 20;
 
 /// How long a `WatchBrowserState` waits before answering anyway.
 const WATCH_LIMIT: Duration = Duration::from_secs(25);
+/// How many full links are kept in memory for "Open in browser" in history.
+const HISTORY_LINKS: usize = 200;
 /// How many recent links the status keeps.
 const RECENT: usize = 8;
 
@@ -58,6 +60,11 @@ struct Pending {
     url: String,
     display: String,
     private: bool,
+    source: Source,
+    rule: Option<String>,
+    app_name: Option<String>,
+    category: Option<String>,
+    destination: String,
     app: Option<String>,
     notice_key: Option<String>,
     notice: Option<Notices>,
@@ -95,6 +102,9 @@ pub struct Service {
     ui: Mutex<Option<UiSink>>,
     generation: Mutex<u64>,
     generation_changed: Condvar,
+    history: Mutex<Option<history::History>>,
+    /// Full links of the latest history entries, in memory only.
+    history_links: Mutex<std::collections::VecDeque<(i64, String)>>,
 }
 
 impl Service {
@@ -120,6 +130,8 @@ impl Service {
             config_dir,
             ui: Mutex::new(None),
             generation: Mutex::new(1),
+            history: Mutex::new(None),
+            history_links: Mutex::new(Default::default()),
             generation_changed: Condvar::new(),
         }
     }
@@ -314,6 +326,7 @@ impl Service {
                 },
                 None => Response::Error { message: "The configuration is not loaded.".into() },
             }),
+            r @ (Request::History { .. } | Request::ClearHistory | Request::OpenFromHistory { .. }) => reply(self.history_request(r)),
             Request::LastLink => {
                 let link = self.lock().last_link.clone();
                 reply(match link {
@@ -328,6 +341,99 @@ impl Service {
                     _ => Response::Error { message: "This notice has expired.".into() },
                 });
             }
+        }
+    }
+
+    fn record_history(&self, p: &Pending, ok: bool, text: &str) {
+        let Some(loaded) = self.loaded() else { return };
+        let mode = loaded.config.settings.history.as_str();
+        if mode == "off" {
+            return;
+        }
+        let site;
+        let link = if mode == "sites" {
+            site = parse_link(&p.display).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_default();
+            site.as_str()
+        } else {
+            p.display.as_str()
+        };
+        let source = format!("{:?}", p.source).to_lowercase();
+        let record = history::Record {
+            at: unix_now(),
+            link,
+            source: &source,
+            rule: p.rule.as_deref(),
+            app: p.app_name.as_deref(),
+            category: p.category.as_deref(),
+            destination: &p.destination,
+            ok,
+            detail: text,
+        };
+        let mut store = self.history.lock().unwrap_or_else(|e| e.into_inner());
+        if store.is_none() {
+            match history::History::open(&history::path()) {
+                Ok(h) => {
+                    let _ = h.purge(unix_now(), loaded.config.settings.history_days);
+                    *store = Some(h);
+                }
+                Err(e) => {
+                    self.log.write(&format!("History is not available: {e}"));
+                    return;
+                }
+            }
+        }
+        if let Some(h) = store.as_ref() {
+            match h.add(&record) {
+                Ok(id) => {
+                    let mut links = self.history_links.lock().unwrap_or_else(|e| e.into_inner());
+                    links.push_front((id, p.url.clone()));
+                    links.truncate(HISTORY_LINKS);
+                }
+                Err(e) => self.log.write(&format!("Could not add to history: {e}")),
+            }
+        }
+    }
+
+    fn history_request(&self, request: Request) -> Response {
+        let days = self.loaded().map_or(30, |l| l.config.settings.history_days);
+        let mut store = self.history.lock().unwrap_or_else(|e| e.into_inner());
+        if store.is_none() {
+            match history::History::open(&history::path()) {
+                Ok(h) => {
+                    let _ = h.purge(unix_now(), days);
+                    *store = Some(h);
+                }
+                Err(e) => return Response::Error { message: format!("History is not available: {e}") },
+            }
+        }
+        let Some(h) = store.as_ref() else { return Response::Error { message: "History is not available.".into() } };
+        match request {
+            Request::History { search, limit } => match h.list(&search, limit.min(5000)) {
+                Ok(mut entries) => {
+                    let links = self.history_links.lock().unwrap_or_else(|e| e.into_inner());
+                    for e in &mut entries {
+                        e.can_open = links.iter().any(|(id, _)| *id == e.id);
+                    }
+                    Response::History { entries }
+                }
+                Err(e) => Response::Error { message: e },
+            },
+            Request::ClearHistory => {
+                self.history_links.lock().unwrap_or_else(|e| e.into_inner()).clear();
+                match h.clear() {
+                    Ok(()) => Response::Done { message: "History cleared.".into() },
+                    Err(e) => Response::Error { message: e },
+                }
+            }
+            Request::OpenFromHistory { id } => {
+                drop(store);
+                let url = self.history_links.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(i, _)| *i == id).map(|(_, u)| u.clone());
+                match url {
+                    Some(u) => self.browser_launch(&u, "Opened in the browser."),
+                    None => Response::Error { message: "The full link is no longer kept; only the shortened one is in history.".into() },
+                }
+            }
+            _ => Response::Error { message: "Not a history request.".into() },
         }
     }
 
@@ -417,6 +523,14 @@ impl Service {
                 url: url.to_owned(),
                 display: decision.display.clone(),
                 private: decision.private,
+                source,
+                rule: winner.as_ref().map(|w| w.name.clone()),
+                app_name: winner.as_ref().and_then(|w| w.app.clone()),
+                category: winner.as_ref().and_then(|w| w.category.clone()),
+                destination: match &decision.outcome {
+                    Outcome::Open(step) => step.label.clone(),
+                    _ => decision.fallback.label.clone(),
+                },
                 app,
                 notice_key: winner.as_ref().map(|w| w.id.clone()),
                 notice: winner.and_then(|w| w.notice),
@@ -505,6 +619,8 @@ impl Service {
             let mut inner = self.lock();
             inner.recent.push_front(line);
             inner.recent.truncate(RECENT);
+            drop(inner);
+            self.record_history(&p, ok, text);
         }
         let Some(app) = p.app.filter(|_| ok && !used_fallback && !p.private) else { return };
         let Some(loaded) = self.loaded() else { return };

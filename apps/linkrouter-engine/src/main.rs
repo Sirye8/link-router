@@ -6,6 +6,7 @@
 #![windows_subsystem = "windows"]
 
 mod game;
+mod history;
 mod net;
 mod service;
 mod ui;

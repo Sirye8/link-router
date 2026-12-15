@@ -37,6 +37,7 @@ Using
   open <link> [--bypass]   Route a link and open it
   open --clipboard         Route the first link on the clipboard
   last                     Open the last routed link in the browser
+  history [text] [--clear] Show routed links, newest first, or clear the history
   pause [15m|1h|tomorrow|on]
                            Open links in the browser for a while (default 1h)
   resume                   End a pause
@@ -78,6 +79,9 @@ fn main() -> ExitCode {
         ["test", rest @ ..] => link_command(rest, false),
         ["open", "--clipboard"] => open_clipboard(),
         ["open", rest @ ..] => link_command(rest, true),
+        ["history"] => history(""),
+        ["history", "--clear"] => engine_request(Request::ClearHistory),
+        ["history", search] => history(search),
         ["last"] => print_result(dispatch::ask_and_launch(Request::LastLink)),
         ["pause"] => pause("1h"),
         ["pause", choice] => pause(choice),
@@ -123,6 +127,23 @@ fn apps(all: bool) -> Result<(), String> {
         println!("  {:<24} {}", format!("{}:", s.scheme), s.app);
     }
     println!("\nTo send a website to one of these apps, add a [[rule]] whose open uses its scheme. See docs/configuration.md.");
+    Ok(())
+}
+
+fn history(search: &str) -> Result<(), String> {
+    match dispatch::ask(Request::History { search: search.to_owned(), limit: 50 }).map_err(|e| e.describe())? {
+        Response::History { entries } if entries.is_empty() => println!("No history yet."),
+        Response::History { entries } => {
+            let offset = input::local_offset_secs();
+            for e in entries {
+                let t = (e.at as i64 + offset).rem_euclid(86_400);
+                let mark = if e.ok { " " } else { "!" };
+                println!("{mark} {:02}:{:02}  {:<10} {} \u{2192} {}", t / 3600, t / 60 % 60, e.source, e.link, e.detail);
+            }
+        }
+        Response::Error { message } => return Err(message),
+        other => return Err(format!("Unexpected answer from the engine: {other:?}")),
+    }
     Ok(())
 }
 
