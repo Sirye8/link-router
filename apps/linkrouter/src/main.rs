@@ -4,24 +4,53 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use linkrouter_core::model::Verification;
+use linkrouter_core::ipc::{Request, Response, Source};
+use linkrouter_core::router::first_link;
+use linkrouter_core::state::{PauseChoice, describe_remaining, unix_now};
 use linkrouter_core::{Context, Decision, Outcome, Plan, Step, Tier, catalog, config};
 use linkrouter_windows::signals::{ENGINE_MUTEX, ENGINE_QUIT, Event, SingleInstance};
-use linkrouter_windows::{browsers, launch, paths, registry, setup};
+use linkrouter_windows::{browsers, dispatch, input, paths, register, registry, setup};
+
+mod native;
+mod system;
+
+pub use native::{native_host_doctor, native_host_install, native_host_uninstall};
 
 const HELP: &str = "\
 Link Router: open web links in the right application.
 
 Usage: linkrouter <command>
 
+Setting up
+  install [--no-startup]   Copy Link Router to %LOCALAPPDATA%\\Programs\\LinkRouter, register it
+                           and start it. Then choose it as the default browser in Windows Settings
+  uninstall [--remove-settings]
+                           Remove everything install added; settings stay unless asked
+  register | unregister    Register the programs in this folder as a web link handler (for development)
+  default                  Open the Windows page where Link Router becomes the default
   init [--force]           Create the configuration file with the browsers found on this PC
-  check                    Check the configuration file and the built-in catalog
+  doctor                   Check the configuration, engine, registration and apps
+
+Using
   test <link> [--bypass] [--private]
                            Show what would happen to a link, without opening it
   open <link> [--bypass]   Route a link and open it
-  rules                    List the active rules in the order they are checked
+  open --clipboard         Route the first link on the clipboard
+  last                     Open the last routed link in the browser
+  pause [15m|1h|tomorrow|on]
+                           Open links in the browser for a while (default 1h)
+  resume                   End a pause
+
+Rules
+  check                    Check the configuration file and the built-in catalog
+  rules [--enable <id>]    List the active rules, or turn one back on after a loop
   catalog                  List the built-in integrations and their link categories
-  status                   Show where files are and whether the engine is running
-  engine start|stop        Start or stop the background engine
+
+Engine
+  status                   Show the engine's state and where files are
+  engine start|stop|restart
+                           Start the engine, or stop it (links then open in the browser
+                           until it is started again)
 
 The configuration file is %APPDATA%\\LinkRouter\\config.toml.
 Set LINKROUTER_CONFIG to use another file.";
@@ -34,16 +63,31 @@ fn main() -> ExitCode {
             println!("{HELP}");
             Ok(())
         }
+        ["install"] => system::install(true),
+        ["install", "--no-startup"] => system::install(false),
+        ["uninstall"] => system::uninstall(false),
+        ["uninstall", "--remove-settings"] => system::uninstall(true),
+        ["register"] => system::register_here(),
+        ["unregister"] => system::unregister(),
+        ["default"] => system::open_default_page(),
+        ["doctor"] => system::doctor(),
         ["init"] => init(false),
         ["init", "--force"] => init(true),
         ["check"] => check(),
         ["test", rest @ ..] => link_command(rest, false),
+        ["open", "--clipboard"] => open_clipboard(),
         ["open", rest @ ..] => link_command(rest, true),
+        ["last"] => print_result(dispatch::ask_and_launch(Request::LastLink)),
+        ["pause"] => pause("1h"),
+        ["pause", choice] => pause(choice),
+        ["resume"] => engine_request(Request::Pause { until: None }),
         ["rules"] => rules(),
+        ["rules", "--enable", id] => engine_request(Request::EnableRule { id: (*id).to_owned() }),
         ["catalog"] => list_catalog(),
         ["status"] => status(),
         ["engine", "start"] => engine_start(),
         ["engine", "stop"] => engine_stop(),
+        ["engine", "restart"] => engine_stop().and_then(|()| engine_start()),
         _ => Err("Unknown command. Run `linkrouter help` for the list.\n".to_string()),
     };
     match result {
@@ -55,7 +99,38 @@ fn main() -> ExitCode {
     }
 }
 
-fn init(force: bool) -> Result<(), String> {
+fn print_result(r: Result<String, String>) -> Result<(), String> {
+    r.map(|text| println!("{text}"))
+}
+
+fn engine_request(request: Request) -> Result<(), String> {
+    match dispatch::ask(request).map_err(|e| e.describe())? {
+        Response::Done { message } => {
+            println!("{message}");
+            Ok(())
+        }
+        Response::Error { message } => Err(message),
+        other => Err(format!("Unexpected answer from the engine: {other:?}")),
+    }
+}
+
+fn pause(choice: &str) -> Result<(), String> {
+    let choice = PauseChoice::parse(choice).ok_or("Choose 15m, 1h, tomorrow, on (until resumed), or a time such as 30m or 2h.")?;
+    let until = choice.until(unix_now(), input::local_offset_secs());
+    engine_request(Request::Pause { until: Some(until) })?;
+    println!("Links open in the browser for {}. Run `linkrouter resume` to end it.", describe_remaining(until, unix_now()));
+    Ok(())
+}
+
+fn open_clipboard() -> Result<(), String> {
+    let text = input::clipboard_text().map_err(|e| format!("The {e}."))?;
+    let link = first_link(&text).ok_or("The clipboard has no web link.")?;
+    let outcome = dispatch::open_link(&link, Context::default(), Source::Clipboard)?;
+    println!("{}", outcome.text);
+    Ok(())
+}
+
+pub fn init(force: bool) -> Result<(), String> {
     let path = paths::config_file();
     if path.exists() && !force {
         return Err(format!("{} already exists. Use `linkrouter init --force` to replace it; the old file is kept in backups.", path.display()));
@@ -99,12 +174,12 @@ fn link_command(rest: &[&str], open: bool) -> Result<(), String> {
         }
     }
     let link = link.ok_or("Give a link, for example: linkrouter test https://open.spotify.com/track/...")?;
-    let router = setup::load_router(&paths::config_file())?;
-    let decision = router.route(link, ctx).map_err(|e| format!("This link cannot be routed: {e}"))?;
     if open {
-        let report = launch::execute(&decision)?;
-        println!("{}", report.text);
+        let outcome = dispatch::open_link(link, ctx, Source::CommandLine)?;
+        println!("{}", outcome.text);
     } else {
+        let router = setup::load_router(&paths::config_file())?;
+        let decision = router.route(link, ctx).map_err(|e| format!("This link cannot be routed: {e}"))?;
         describe(&decision);
     }
     Ok(())
@@ -217,19 +292,32 @@ fn list_catalog() -> Result<(), String> {
 
 fn status() -> Result<(), String> {
     let path = paths::config_file();
+    match dispatch::ask(Request::Status) {
+        Ok(Response::Status(st)) => {
+            println!("Engine:        running (version {}, process {})", st.version, st.pid);
+            let now = unix_now();
+            match st.paused_until {
+                Some(t) if t > now => println!("Routing:       paused, {} left", describe_remaining(t, now)),
+                _ => println!("Routing:       on, {} active rule(s)", st.active_rules),
+            }
+            if let Some(p) = &st.config_problem {
+                println!("Configuration: the last change has a problem; the previous version is in use\n{p}");
+            }
+            for id in &st.rules_off_after_loop {
+                println!("Turned off:    rule {id} after its links came straight back (linkrouter rules --enable {id})");
+            }
+        }
+        Ok(_) => {}
+        Err(e) => println!("Engine:        {}", e.describe()),
+    }
     println!("Configuration: {}{}", path.display(), if path.exists() { "" } else { " (missing; run `linkrouter init`)" });
     println!("Backups:       {}", config::backup_dir(&path).display());
     println!("Logs:          {}", paths::log_dir().display());
-    println!("Engine:        {}", if SingleInstance::is_held(ENGINE_MUTEX) { "running" } else { "not running" });
-    if path.exists() {
-        match setup::load_router(&path) {
-            Ok(r) => println!("Rules:         {} active", r.rules().len()),
-            Err(e) => println!("Rules:         the file has problems, run `linkrouter check`\n{e}"),
-        }
-    }
-    let default = registry::Key::open(registry::Root::CurrentUser, r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice")
-        .and_then(|k| k.string(None, Some("ProgId")));
-    println!("Web links now open with: {} (Link Router takes over in phase 2)", default.as_deref().unwrap_or("unknown"));
+    let default = register::current_default();
+    println!(
+        "Web links:     {}",
+        if register::is_default() { "Link Router is the default".to_owned() } else { format!("open with {} (run `linkrouter default` to change)", default.as_deref().unwrap_or("unknown")) }
+    );
     Ok(())
 }
 
@@ -238,13 +326,9 @@ fn engine_start() -> Result<(), String> {
         println!("The engine is already running.");
         return Ok(());
     }
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("linkrouter-engine.exe");
-    if !exe.is_file() {
-        return Err(format!("{} is missing. Build it with `cargo build`.", exe.display()));
-    }
-    std::process::Command::new(&exe).spawn().map_err(|e| format!("Could not start the engine: {e}"))?;
-    for _ in 0..40 {
-        if SingleInstance::is_held(ENGINE_MUTEX) {
+    linkrouter_windows::client::spawn_engine(&[])?;
+    for _ in 0..60 {
+        if dispatch::ask(Request::Status).is_ok() {
             println!("The engine is running. Its log is in {}", paths::log_dir().display());
             return Ok(());
         }
@@ -254,13 +338,16 @@ fn engine_start() -> Result<(), String> {
 }
 
 fn engine_stop() -> Result<(), String> {
-    if !Event::signal(ENGINE_QUIT) {
+    if !SingleInstance::is_held(ENGINE_MUTEX) {
         println!("The engine is not running.");
         return Ok(());
     }
-    for _ in 0..40 {
+    // Like Exit in the tray: links open in the browser until it is started again.
+    let _ = dispatch::ask(Request::SetRouting { enabled: false });
+    Event::signal(ENGINE_QUIT);
+    for _ in 0..60 {
         if !SingleInstance::is_held(ENGINE_MUTEX) {
-            println!("The engine has stopped.");
+            println!("The engine has stopped. Links open in the browser until it is started again.");
             return Ok(());
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
