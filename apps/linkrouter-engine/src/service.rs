@@ -1,0 +1,428 @@
+//! The engine's decisions and memory: the loaded rules, pause and Exit
+//! state, the double-click and loop guard, short-link resolving, the last
+//! link and notice tokens. Everything that can contain a full link stays in
+//! memory only.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use linkrouter_core::guard::{Guard, Verdict};
+use linkrouter_core::ipc::{EngineStatus, Request, Response, Source, VERSION};
+use linkrouter_core::model::{Config, Notices};
+use linkrouter_core::resolve::Resolver;
+use linkrouter_core::router::parse_link;
+use linkrouter_core::state::{State, unix_now};
+use linkrouter_core::{Context, Decision, Outcome, Router, catalog};
+use linkrouter_windows::setup::{Log, load};
+
+use crate::net;
+
+/// How long a resolved short link is remembered. Invitations expire.
+const RESOLVE_CACHE: Duration = Duration::from_secs(5 * 60);
+/// How long the "Open in browser instead" button works.
+const NOTICE_LIFE: Duration = Duration::from_secs(60);
+
+/// Things the window thread shows: notices and the tray state.
+#[derive(Debug)]
+pub enum UiEvent {
+    /// A notice with an "Open in browser instead" button carrying `token`.
+    Sent { app: String, token: String },
+    /// A notice without buttons.
+    Info { title: String, text: String },
+    /// Pause, routing or problems changed; redraw the tray.
+    Refresh,
+}
+
+/// Delivers an event to the window thread.
+pub type UiSink = Box<dyn Fn(UiEvent) + Send>;
+
+pub struct Loaded {
+    pub config: Config,
+    pub router: Router,
+}
+
+struct Pending {
+    url: String,
+    display: String,
+    private: bool,
+    app: Option<String>,
+    notice_key: Option<String>,
+    notice: Option<Notices>,
+}
+
+struct Inner {
+    loaded: Option<Arc<Loaded>>,
+    config_problem: Option<String>,
+    state: State,
+    guard: Guard,
+    /// Web links handed to an application, and the rule that did it.
+    handed_out: HashMap<String, String>,
+    last_link: Option<String>,
+    pending: HashMap<u64, Pending>,
+    notice_tokens: HashMap<String, (String, Instant)>,
+    notice_counts: HashMap<String, u32>,
+    resolved: HashMap<String, (Result<String, String>, Instant)>,
+}
+
+pub struct Service {
+    inner: Mutex<Inner>,
+    resolvers: HashMap<String, Resolver>,
+    next_id: AtomicU64,
+    pub log: Log,
+    config_path: PathBuf,
+    config_dir: PathBuf,
+    ui: Mutex<Option<UiSink>>,
+}
+
+impl Service {
+    pub fn new(config_path: PathBuf, config_dir: PathBuf, state: State, log: Log) -> Self {
+        let resolvers = catalog::builtin()
+            .resolvers
+            .iter()
+            .filter_map(|spec| Resolver::compile(spec).ok().map(|r| (r.id.clone(), r)))
+            .collect();
+        Self {
+            inner: Mutex::new(Inner {
+                loaded: None,
+                config_problem: None,
+                state,
+                guard: Guard::default(),
+                handed_out: HashMap::new(),
+                last_link: None,
+                pending: HashMap::new(),
+                notice_tokens: HashMap::new(),
+                notice_counts: HashMap::new(),
+                resolved: HashMap::new(),
+            }),
+            resolvers,
+            next_id: AtomicU64::new(1),
+            log,
+            config_path,
+            config_dir,
+            ui: Mutex::new(None),
+        }
+    }
+
+    pub fn set_ui(&self, sink: UiSink) {
+        *self.ui.lock().unwrap_or_else(|e| e.into_inner()) = Some(sink);
+    }
+
+    fn ui(&self, event: UiEvent) {
+        if let Some(sink) = self.ui.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            sink(event);
+        }
+    }
+
+    /// A notice without buttons.
+    pub fn ui_info(&self, title: &str, text: &str) {
+        self.ui(UiEvent::Info { title: title.into(), text: text.into() });
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn loaded(&self) -> Option<Arc<Loaded>> {
+        self.lock().loaded.clone()
+    }
+
+    /// Loads the configuration. A broken file keeps the last working one.
+    pub fn reload(&self) {
+        match load(&self.config_path) {
+            Ok((config, mut router)) => {
+                let mut inner = self.lock();
+                router.set_disabled(inner.state.rules_off_after_loop.iter().cloned());
+                let mut text = format!("Loaded the configuration: {} active rule(s).", router.rules().len());
+                for w in router.warnings() {
+                    text.push_str(&format!("\nWarning: {w}"));
+                }
+                self.log.write(&text);
+                inner.loaded = Some(Arc::new(Loaded { config, router }));
+                inner.config_problem = None;
+            }
+            Err(e) => {
+                let mut inner = self.lock();
+                let kept = inner.loaded.is_some();
+                self.log.write(&if kept {
+                    format!("The new configuration has problems, so the last working one stays in use:\n{e}")
+                } else {
+                    format!("The configuration could not be loaded, so links open in the browser:\n{e}")
+                });
+                inner.config_problem = Some(e);
+            }
+        }
+        self.ui(UiEvent::Refresh);
+    }
+
+    pub fn status(&self) -> EngineStatus {
+        let inner = self.lock();
+        let now = unix_now();
+        EngineStatus {
+            version: VERSION.into(),
+            pid: std::process::id(),
+            routing_enabled: !inner.state.routing_off,
+            paused_until: inner.state.pause_until.filter(|&t| t > now),
+            active_rules: inner.loaded.as_ref().map_or(0, |l| l.router.rules().len()),
+            config_problem: inner.config_problem.clone(),
+            rules_off_after_loop: inner.state.rules_off_after_loop.clone(),
+            has_last_link: inner.last_link.is_some(),
+            links_waiting: 0,
+        }
+    }
+
+    fn save_state(&self, inner: &Inner) {
+        if let Err(e) = inner.state.save(&self.config_dir) {
+            self.log.write(&format!("Could not save state.toml: {e}"));
+        }
+    }
+
+    /// Answers one request. `reply` may be called more than once, for
+    /// example `Working` and then the decision.
+    pub fn handle(&self, request: Request, reply: &mut dyn FnMut(Response)) {
+        match request {
+            Request::Route { url, ctx, source } => {
+                let answer = self.route(&url, ctx, source, reply);
+                reply(answer);
+            }
+            Request::Report { id, ok, used_fallback, text } => self.report(id, ok, used_fallback, &text),
+            Request::Status => reply(Response::Status(Box::new(self.status()))),
+            Request::Pause { until } => {
+                let mut inner = self.lock();
+                inner.state.pause_until = until;
+                self.save_state(&inner);
+                drop(inner);
+                self.log.write(match until {
+                    Some(_) => "Paused.",
+                    None => "Resumed.",
+                });
+                self.ui(UiEvent::Refresh);
+                reply(Response::Done { message: if until.is_some() { "Paused.".into() } else { "Routing resumed.".into() } });
+            }
+            Request::SetRouting { enabled } => {
+                let mut inner = self.lock();
+                inner.state.routing_off = !enabled;
+                if enabled {
+                    inner.state.gave_up = false;
+                    inner.state.restarts.clear();
+                }
+                self.save_state(&inner);
+                drop(inner);
+                self.ui(UiEvent::Refresh);
+                reply(Response::Done { message: if enabled { "Routing is on.".into() } else { "Routing is off.".into() } });
+            }
+            Request::EnableRule { id } => {
+                let mut inner = self.lock();
+                let before = inner.state.rules_off_after_loop.len();
+                inner.state.rules_off_after_loop.retain(|r| r != &id);
+                let changed = inner.state.rules_off_after_loop.len() != before;
+                self.save_state(&inner);
+                drop(inner);
+                if changed {
+                    self.reload();
+                }
+                reply(if changed { Response::Done { message: format!("Rule {id} is on again.") } } else { Response::Error { message: format!("Rule {id} was not turned off.") } });
+            }
+            Request::LastLink => {
+                let link = self.lock().last_link.clone();
+                reply(match link {
+                    Some(url) => self.browser_launch(&url, "Opened the last link in the browser."),
+                    None => Response::Error { message: "There is no recent link to open.".into() },
+                });
+            }
+            Request::Undo { token } => {
+                let found = self.lock().notice_tokens.remove(&token);
+                reply(match found {
+                    Some((url, at)) if at.elapsed() < NOTICE_LIFE => self.browser_launch(&url, "Opened in the browser instead."),
+                    _ => Response::Error { message: "This notice has expired.".into() },
+                });
+            }
+        }
+    }
+
+    fn browser_launch(&self, url: &str, text: &str) -> Response {
+        let Some(loaded) = self.loaded() else {
+            return Response::Error { message: "The configuration is not loaded.".into() };
+        };
+        match parse_link(url) {
+            Ok(parsed) => Response::Launch { step: loaded.router.fallback_step(&parsed), text: text.into() },
+            Err(e) => Response::Error { message: e },
+        }
+    }
+
+    fn route(&self, url: &str, mut ctx: Context, source: Source, reply: &mut dyn FnMut(Response)) -> Response {
+        let Some(loaded) = self.loaded() else {
+            let problem = self.lock().config_problem.clone().unwrap_or_default();
+            return Response::Error { message: format!("The configuration has problems: {problem}") };
+        };
+        let settings = &loaded.config.settings;
+        if settings.bypass_key == "off" {
+            ctx.bypass = false;
+        }
+        // "Open copied link" and the command line are direct requests and work while paused.
+        if matches!(source, Source::Windows | Source::Brave) && self.lock().state.paused(unix_now()) {
+            ctx.paused = true;
+        }
+        let verdict = self.lock().guard.check(url, Instant::now());
+        let mut decision = match loaded.router.route(url, ctx) {
+            Ok(d) => d,
+            Err(e) => return Response::Error { message: e },
+        };
+        match verdict {
+            Verdict::Duplicate => return Response::Skip { reason: "Ignored: the same link arrived twice (a double click).".into() },
+            Verdict::Loop => {
+                let rule = self.lock().handed_out.remove(url);
+                self.loop_detected(&mut decision, rule);
+            }
+            Verdict::Route => {}
+        }
+
+        if let Outcome::Resolve { resolver } = decision.outcome.clone() {
+            decision = self.resolve(&loaded, decision, &resolver, ctx, reply);
+        }
+
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let winner = decision.winner.map(|i| decision.matches[i].clone());
+        let mut inner = self.lock();
+        if !decision.private {
+            inner.last_link = Some(url.to_owned());
+        }
+        if decision.hands_out_web_url {
+            inner.guard.handed_out(url, Instant::now());
+            if let Some(w) = &winner {
+                inner.handed_out.insert(url.to_owned(), w.id.clone());
+            }
+        }
+        let app = match &decision.outcome {
+            Outcome::Open(step) if !step.browser => Some(step.label.clone()),
+            _ => None,
+        };
+        inner.pending.insert(
+            id,
+            Pending {
+                url: url.to_owned(),
+                display: decision.display.clone(),
+                private: decision.private,
+                app,
+                notice_key: winner.as_ref().map(|w| w.id.clone()),
+                notice: winner.and_then(|w| w.notice),
+            },
+        );
+        Response::Route { id, decision: Box::new(decision) }
+    }
+
+    fn loop_detected(&self, decision: &mut Decision, rule: Option<String>) {
+        let reason = "This link came straight back from the app it was sent to, so it opened in the browser.".to_owned();
+        if let Some(id) = rule {
+            let mut inner = self.lock();
+            if !inner.state.rules_off_after_loop.contains(&id) {
+                inner.state.rules_off_after_loop.push(id.clone());
+                self.save_state(&inner);
+            }
+            drop(inner);
+            self.log.write(&format!("Loop: rule {id} sent a link that came back. The rule is off until turned on again."));
+            self.ui(UiEvent::Info {
+                title: "A rule was turned off".into(),
+                text: format!("Links from rule \"{id}\" came straight back, so it is off. Turn it on with: linkrouter rules --enable {id}"),
+            });
+            self.reload();
+        }
+        decision.outcome = Outcome::Fallback { reason };
+    }
+
+    fn resolve(&self, loaded: &Loaded, mut decision: Decision, resolver_id: &str, ctx: Context, reply: &mut dyn FnMut(Response)) -> Decision {
+        if !loaded.config.settings.resolve_short_links {
+            decision.outcome = Outcome::Fallback { reason: "Resolving short links is turned off in settings.".into() };
+            return decision;
+        }
+        let Some(resolver) = self.resolvers.get(resolver_id) else {
+            decision.outcome = Outcome::Fallback { reason: format!("There is no \"{resolver_id}\" resolver.") };
+            return decision;
+        };
+        let cached = {
+            let mut inner = self.lock();
+            inner.resolved.retain(|_, (_, at)| at.elapsed() < RESOLVE_CACHE);
+            inner.resolved.get(&decision.url).map(|(r, _)| r.clone())
+        };
+        let result = match cached {
+            Some(r) => r,
+            None => {
+                reply(Response::Working { message: "Opening link\u{2026}".into() });
+                let start = Instant::now();
+                let r = parse_link(&decision.url).and_then(|u| net::resolve(resolver, &u));
+                self.log.write(&format!(
+                    "Resolved a short link on {} in {} ms: {}",
+                    parse_link(&decision.url).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_default(),
+                    start.elapsed().as_millis(),
+                    if r.is_ok() { "found" } else { "not found" }
+                ));
+                self.lock().resolved.insert(decision.url.clone(), (r.clone(), Instant::now()));
+                r
+            }
+        };
+        match result {
+            Ok(target) => match loaded.router.route(&target, ctx) {
+                Ok(mut resolved) if matches!(resolved.outcome, Outcome::Open(_)) => {
+                    // Keep the short link's privacy: show it as hidden.
+                    resolved.display = decision.display.clone();
+                    resolved.sensitive = true;
+                    resolved.url = decision.url.clone();
+                    // A failed launch opens the original short link, unchanged.
+                    resolved.fallback = decision.fallback.clone();
+                    resolved
+                }
+                _ => {
+                    decision.outcome = Outcome::Fallback { reason: "The short link leads to a page no rule handles.".into() };
+                    decision
+                }
+            },
+            Err(reason) => {
+                decision.outcome = Outcome::Fallback { reason: format!("The short link could not be followed: {reason}.") };
+                decision
+            }
+        }
+    }
+
+    fn report(&self, id: u64, ok: bool, used_fallback: bool, text: &str) {
+        let Some(p) = self.lock().pending.remove(&id) else { return };
+        if !p.private {
+            self.log.write(&format!("{} \u{2192} {}", p.display, text));
+        }
+        let Some(app) = p.app.filter(|_| ok && !used_fallback && !p.private) else { return };
+        let Some(loaded) = self.loaded() else { return };
+        let mode = p.notice.unwrap_or(loaded.config.settings.notices);
+        let show = match mode {
+            Notices::Always => true,
+            Notices::Never => false,
+            Notices::FirstThree => {
+                let mut inner = self.lock();
+                let n = inner.notice_counts.entry(p.notice_key.unwrap_or_default()).or_insert(0);
+                *n += 1;
+                *n <= 3
+            }
+        };
+        if show {
+            let token = random_token();
+            let mut inner = self.lock();
+            inner.notice_tokens.retain(|_, (_, at)| at.elapsed() < NOTICE_LIFE);
+            inner.notice_tokens.insert(token.clone(), (p.url, Instant::now()));
+            drop(inner);
+            self.ui(UiEvent::Sent { app, token });
+        }
+    }
+}
+
+/// A random notice id. Only this goes into the Windows notification, never the link.
+fn random_token() -> String {
+    use std::collections::hash_map::RandomState;
+    use std::hash::{BuildHasher, Hasher};
+    let mut out = String::new();
+    for _ in 0..2 {
+        let mut h = RandomState::new().build_hasher();
+        h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
+        out.push_str(&format!("{:016x}", h.finish()));
+    }
+    out
+}
