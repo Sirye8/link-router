@@ -11,12 +11,12 @@ use std::time::{Duration, Instant};
 
 use linkrouter_core::guard::{Guard, Verdict};
 use linkrouter_core::ipc::{EngineStatus, Request, Response, Source, VERSION};
-use linkrouter_core::model::{Config, Notices};
+use linkrouter_core::model::{Catalog, Config, Notices};
 use linkrouter_core::resolve::Resolver;
 use linkrouter_core::router::parse_link;
 use linkrouter_core::state::{State, unix_now};
-use linkrouter_core::{Context, Decision, Outcome, Router, catalog};
-use linkrouter_windows::setup::{Log, load};
+use linkrouter_core::{Context, Decision, Outcome, Router};
+use linkrouter_windows::setup::{Log, load_with};
 
 use crate::net;
 
@@ -42,6 +42,8 @@ pub type UiSink = Box<dyn Fn(UiEvent) + Send>;
 pub struct Loaded {
     pub config: Config,
     pub router: Router,
+    pub catalog: Catalog,
+    resolvers: HashMap<String, Resolver>,
 }
 
 struct Pending {
@@ -69,7 +71,6 @@ struct Inner {
 
 pub struct Service {
     inner: Mutex<Inner>,
-    resolvers: HashMap<String, Resolver>,
     next_id: AtomicU64,
     pub log: Log,
     config_path: PathBuf,
@@ -79,11 +80,6 @@ pub struct Service {
 
 impl Service {
     pub fn new(config_path: PathBuf, config_dir: PathBuf, state: State, log: Log) -> Self {
-        let resolvers = catalog::builtin()
-            .resolvers
-            .iter()
-            .filter_map(|spec| Resolver::compile(spec).ok().map(|r| (r.id.clone(), r)))
-            .collect();
         Self {
             inner: Mutex::new(Inner {
                 loaded: None,
@@ -97,7 +93,6 @@ impl Service {
                 notice_counts: HashMap::new(),
                 resolved: HashMap::new(),
             }),
-            resolvers,
             next_id: AtomicU64::new(1),
             log,
             config_path,
@@ -117,6 +112,19 @@ impl Service {
     }
 
     /// A notice without buttons.
+    /// Writes a line to the engine log. Pass redacted text only.
+    pub fn note(&self, text: &str) {
+        self.log.write(text);
+    }
+
+    /// Changes the saved state and writes it to disk.
+    pub fn update_state<R>(&self, f: impl FnOnce(&mut State) -> R) -> R {
+        let mut inner = self.lock();
+        let out = f(&mut inner.state);
+        self.save_state(&inner);
+        out
+    }
+
     pub fn ui_info(&self, title: &str, text: &str) {
         self.ui(UiEvent::Info { title: title.into(), text: text.into() });
     }
@@ -131,16 +139,18 @@ impl Service {
 
     /// Loads the configuration. A broken file keeps the last working one.
     pub fn reload(&self) {
-        match load(&self.config_path) {
+        let catalog = linkrouter_windows::setup::catalog();
+        match load_with(&self.config_path, &catalog) {
             Ok((config, mut router)) => {
+                let resolvers = catalog.resolvers.iter().filter_map(|spec| Resolver::compile(spec).ok().map(|r| (r.id.clone(), r))).collect();
                 let mut inner = self.lock();
                 router.set_disabled(inner.state.rules_off_after_loop.iter().cloned());
-                let mut text = format!("Loaded the configuration: {} active rule(s).", router.rules().len());
+                let mut text = format!("Loaded the configuration: {} active rule(s), catalog {}.", router.rules().len(), catalog.version);
                 for w in router.warnings() {
                     text.push_str(&format!("\nWarning: {w}"));
                 }
                 self.log.write(&text);
-                inner.loaded = Some(Arc::new(Loaded { config, router }));
+                inner.loaded = Some(Arc::new(Loaded { config, router, catalog, resolvers }));
                 inner.config_problem = None;
             }
             Err(e) => {
@@ -265,6 +275,15 @@ impl Service {
         if matches!(source, Source::Windows | Source::Brave) && self.lock().state.paused(unix_now()) {
             ctx.paused = true;
         }
+        // Remove tracking parameters first, so the guard, the rules and the
+        // app all see the same, clean link.
+        let cleaned = settings
+            .tracking_cleanup
+            .then(|| parse_link(url).ok())
+            .flatten()
+            .and_then(|u| linkrouter_core::tracking::clean(&u, &loaded.catalog.tracking, &settings.never_clean))
+            .map(String::from);
+        let url = cleaned.as_deref().unwrap_or(url);
         let verdict = self.lock().guard.check(url, Instant::now());
         let mut decision = match loaded.router.route(url, ctx) {
             Ok(d) => d,
@@ -337,7 +356,7 @@ impl Service {
             decision.outcome = Outcome::Fallback { reason: "Resolving short links is turned off in settings.".into() };
             return decision;
         }
-        let Some(resolver) = self.resolvers.get(resolver_id) else {
+        let Some(resolver) = loaded.resolvers.get(resolver_id) else {
             decision.outcome = Outcome::Fallback { reason: format!("There is no \"{resolver_id}\" resolver.") };
             return decision;
         };

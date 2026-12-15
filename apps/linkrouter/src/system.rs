@@ -182,11 +182,13 @@ pub fn doctor() -> Result<(), String> {
     println!("Link Router {VERSION}\n");
 
     println!("Configuration");
-    let cat = catalog::check(&catalog::builtin());
+    let current = setup::catalog();
+    let source = if current.version == catalog::builtin().version { "built in" } else { "updated" };
+    let cat = catalog::check(&current);
     if cat.errors.is_empty() {
-        r.ok("built-in catalog", &format!("{} integrations, all tests pass", catalog::builtin().integrations.len()));
+        r.ok("catalog", &format!("{} ({source}), {} integrations, all tests pass", current.version, current.integrations.len()));
     } else {
-        r.fail("built-in catalog", &cat.to_string());
+        r.fail("catalog", &cat.to_string());
     }
     let path = paths::config_file();
     let loaded = setup::load(&path);
@@ -261,7 +263,7 @@ pub fn doctor() -> Result<(), String> {
 
     println!("\nApps");
     if let Ok((cfg, _)) = &loaded {
-        for i in &catalog::builtin().integrations {
+        for i in &current.integrations {
             let on = cfg.apps.get(&i.id).is_some_and(|a| a.enabled);
             let installed = i.schemes.iter().all(|s| registry::scheme_registered(s));
             match (on, installed) {

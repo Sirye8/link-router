@@ -103,7 +103,7 @@ fn main() -> ExitCode {
 }
 
 fn apps(all: bool) -> Result<(), String> {
-    let found = discovery::discover(&catalog::builtin());
+    let found = discovery::discover(&setup::catalog());
     let _ = discovery::save_cache(&found);
     let cfg = setup::load(&paths::config_file()).ok().map(|(c, _)| c);
     println!("Integrations");
@@ -175,7 +175,7 @@ pub fn init(force: bool) -> Result<(), String> {
 }
 
 fn check() -> Result<(), String> {
-    let p = catalog::check(&catalog::builtin());
+    let p = catalog::check(&setup::catalog());
     if !p.errors.is_empty() {
         return Err(format!("The built-in catalog has problems:\n{p}"));
     }
@@ -286,7 +286,7 @@ fn rules() -> Result<(), String> {
 }
 
 fn list_catalog() -> Result<(), String> {
-    let cat = catalog::builtin();
+    let cat = setup::catalog();
     let config = config::load_config(&paths::config_file()).ok();
     println!("Built-in catalog {}", cat.version);
     for i in &cat.integrations {

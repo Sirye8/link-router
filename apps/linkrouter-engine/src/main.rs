@@ -8,6 +8,7 @@
 mod net;
 mod service;
 mod ui;
+mod updates;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -68,6 +69,7 @@ fn run(log: Log, restarted: bool) -> Result<(), String> {
     let quit = Event::create(ENGINE_QUIT)?;
     start_pipe_server(Arc::clone(&service))?;
     start_config_watch(Arc::clone(&service), config_dir, config_path)?;
+    updates::start(Arc::clone(&service));
     ui::run(&service, &quit);
     service.log.write("Stopped on request.");
     Ok(())
