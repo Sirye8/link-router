@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Configuration guide
+    url: https://github.com/Sirye8/link-router/blob/main/docs/configuration.md
+    about: How rules, apps and settings work, with examples.

@@ -1,0 +1,52 @@
+name: Bug report
+description: A link opened in the wrong place, or something stopped working.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please leave out private links, Jam invites and anything with a token in it. A link with its query removed is enough.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you clicked or ran, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Example link (without private parts)
+      placeholder: https://open.spotify.com/track/…
+  - type: dropdown
+    id: source
+    attributes:
+      label: Where the link was clicked
+      options:
+        - Another app (Discord, email, chat…)
+        - Brave, with the extension
+        - Copied link shortcut
+        - Command line
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `linkrouter doctor`
+      description: Or attach the report from Settings › Advanced › Diagnostics.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Link Router version
+      placeholder: "1.0"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 24H2

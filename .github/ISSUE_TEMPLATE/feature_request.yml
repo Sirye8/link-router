@@ -1,0 +1,28 @@
+name: Feature request
+description: Suggest an app to support, or a change to how links are handled.
+labels: [enhancement]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of request
+      options:
+        - Support for another app
+        - A new rule option
+        - Settings window
+        - Brave extension
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like
+      description: What should happen, and when you would use it.
+    validations:
+      required: true
+  - type: textarea
+    id: app
+    attributes:
+      label: For a new app
+      description: The app's name, an example web link, and the address that opens it in the app (such as slack://…) if you know it.
