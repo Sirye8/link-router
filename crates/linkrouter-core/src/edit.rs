@@ -125,6 +125,17 @@ pub fn put_rule(text: &str, index: Option<usize>, rule_toml: &str) -> Result<Str
     finish(doc)
 }
 
+/// The body of one rule as it is written in the file, for editing as text.
+pub fn rule_text(text: &str, index: usize) -> Result<String, String> {
+    let mut doc = parse(text)?;
+    let table = rule(&mut doc, index)?.clone();
+    let mut out = DocumentMut::new();
+    for (key, item) in table.iter() {
+        out[key] = item.clone();
+    }
+    Ok(out.to_string().trim().to_owned() + "\n")
+}
+
 /// Turns an integration, or one of its link categories, on or off.
 pub fn set_app_enabled(text: &str, app: &str, category: Option<&str>, enabled: bool) -> Result<String, String> {
     let mut doc = parse(text)?;
@@ -229,6 +240,13 @@ notices = "never"
         let replaced = put_rule(BASE, Some(1), "name = \"Second\"\nmatch = { hosts = [\"2.example\"] }\nopen = { browser = \"edge\" }").unwrap();
         assert_eq!(names(&replaced), ["One", "Second", "Three"]);
         assert!(put_rule(BASE, None, "name = \"Bad\"").is_err(), "a rule without match must be refused");
+    }
+
+    #[test]
+    fn rule_text_round_trips() {
+        let body = rule_text(BASE, 1).unwrap();
+        assert!(body.starts_with("name = \"Two\""), "{body}");
+        assert_eq!(put_rule(BASE, Some(1), &body).unwrap(), BASE);
     }
 
     #[test]
