@@ -48,7 +48,7 @@ fn fill_demo(ui: &MainWindow) {
     b.set_status_text(s("11 rules are checked for every link."));
     b.set_apps_on(3);
     b.set_apps_installed(3);
-    b.set_categories_on(9);
+    b.set_categories_on(11);
     b.set_custom_rules(4);
     b.set_links_today(23);
     b.set_catalog_version(s("2026.12.15"));
@@ -79,12 +79,14 @@ fn fill_demo(ui: &MainWindow) {
             app: s("Spotify"),
             schemes: s("spotify:"),
             categories: m(vec![
-                cat("jam", "Jam invitations", "verified", "https://open.spotify.com/socialsession/…", true),
-                cat("short", "Short links (spotify.link)", "verified", "https://spotify.link/…", true),
                 cat("track", "Tracks", "verified", "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC", true),
-                cat("album", "Albums", "verified", "https://open.spotify.com/album/…", true),
-                cat("playlist", "Playlists", "verified", "https://open.spotify.com/playlist/…", true),
-                cat("podcast", "Podcasts and episodes", "community", "https://open.spotify.com/episode/…", false),
+                cat("album", "Albums", "verified", "https://open.spotify.com/album/1DFixLWuPkv3KT3TnV35m3", true),
+                cat("artist", "Artists", "verified", "https://open.spotify.com/artist/0OdUWJ0sBjDrqHygGUXeCF", true),
+                cat("playlist", "Playlists", "verified", "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M", true),
+                cat("episode", "Episodes", "verified", "https://open.spotify.com/episode/512ojhOuo1ktJprKbVcKyQ", true),
+                cat("show", "Shows", "verified", "https://open.spotify.com/show/2MAi0BvDc6GTFvKFPXnkCL", false),
+                cat("jam", "Jam invitations", "verified", "https://open.spotify.com/socialsession/\u{2026}", true),
+                cat("short-link", "Short links and Jam invitations", "verified", "https://spotify.link/\u{2026}", true),
             ]),
         },
         IntegrationItem {
@@ -95,7 +97,10 @@ fn fill_demo(ui: &MainWindow) {
             enabled: true,
             app: s("Steam"),
             schemes: s("steam:"),
-            categories: m(vec![cat("store", "Store pages", "verified", "https://store.steampowered.com/app/1145360", true)]),
+            categories: m(vec![
+                cat("store", "Store pages", "community", "https://store.steampowered.com/app/1145360", true),
+                cat("community", "Community, profiles and workshop", "community", "https://steamcommunity.com/id/\u{2026}", true),
+            ]),
         },
         IntegrationItem {
             id: s("discord"),
@@ -105,7 +110,10 @@ fn fill_demo(ui: &MainWindow) {
             enabled: true,
             app: s("Discord"),
             schemes: s("discord:"),
-            categories: m(vec![cat("channel", "Servers and channels", "verified", "https://discord.com/channels/…", true)]),
+            categories: m(vec![
+                cat("invite", "Server invitations", "community", "https://discord.gg/\u{2026}", true),
+                cat("channel", "Channels and messages", "community", "https://discord.com/channels/\u{2026}", true),
+            ]),
         },
     ]));
     b.set_other_apps(m(vec![
@@ -151,7 +159,7 @@ fn fill_demo(ui: &MainWindow) {
     b.set_history(m(vec![
         h(9, "18:42", "Today", "https://open.spotify.com/socialsession/…", "Windows", "Spotify \u{203a} Jam invitations", true, "Sent to Spotify."),
         h(8, "18:05", "Today", "https://store.steampowered.com/app/1145360", "Brave", "Steam \u{203a} Store pages", true, "Sent to Steam."),
-        h(7, "17:51", "Today", "https://discord.com/channels/…", "Windows", "Discord \u{203a} Servers and channels", true, "Sent to Discord."),
+        h(7, "17:51", "Today", "https://discord.com/channels/…", "Windows", "Discord \u{203a} Channels and messages", true, "Sent to Discord."),
         h(6, "16:20", "Today", "https://mail.example.com/inbox", "Windows", "Work mail in its container", true, "Opened in Brave, container Work."),
         h(5, "15:02", "Today", "https://example.org/article?ref=…", "Windows", "", true, "No rule matches this link. Opened in Brave."),
         h(4, "22:14", "Yesterday", "https://open.spotify.com/album/…", "Clipboard", "Spotify \u{203a} Albums", true, "Sent to Spotify."),
