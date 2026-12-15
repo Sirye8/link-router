@@ -189,6 +189,14 @@ impl Service {
         self.browser_state()
     }
 
+    /// Blocks until a link is kept for after a game. Costs nothing while idle.
+    pub fn wait_for_held(&self) {
+        let mut g = self.generation.lock().unwrap_or_else(|e| e.into_inner());
+        while !self.has_held() {
+            g = self.generation_changed.wait(g).unwrap_or_else(|e| e.into_inner());
+        }
+    }
+
     pub fn has_held(&self) -> bool {
         !self.lock().held.is_empty()
     }

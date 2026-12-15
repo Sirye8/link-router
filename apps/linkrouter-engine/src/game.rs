@@ -10,10 +10,9 @@ use crate::service::Service;
 pub fn start(service: Arc<Service>) {
     std::thread::spawn(move || {
         loop {
+            // Sleeps without waking until a link is kept, then checks every few seconds.
+            service.wait_for_held();
             std::thread::sleep(Duration::from_secs(3));
-            if !service.has_held() {
-                continue;
-            }
             let programs = service.loaded().map(|l| l.config.settings.game_programs.clone()).unwrap_or_default();
             if in_game(&programs) {
                 continue;
