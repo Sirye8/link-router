@@ -25,6 +25,17 @@ pub fn is_newer(candidate: &str, current: &str) -> bool {
     version_key(candidate) > version_key(current)
 }
 
+/// True if a release tag such as `v1.1` is newer than the running version
+/// such as `1.0.0`. Missing parts count as zero.
+pub fn release_is_newer(tag: &str, current: &str) -> bool {
+    let key = |v: &str| v.trim_start_matches('v').split('.').map(|p| p.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
+    let (mut a, mut b) = (key(tag), key(current));
+    let n = a.len().max(b.len());
+    a.resize(n, 0);
+    b.resize(n, 0);
+    a > b
+}
+
 /// Checks a downloaded catalog: signed with the project key, readable by this
 /// version, passing its own tests, and newer than the built-in one.
 pub fn accept_update(text: &str, signature: &str) -> Result<Catalog, String> {
@@ -174,6 +185,14 @@ fn run_tests(catalog: &Catalog, p: &mut Problems) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn release_tags_compare_with_the_running_version() {
+        assert!(release_is_newer("v1.1", "1.0.0"));
+        assert!(release_is_newer("v1.0", "0.1.0"));
+        assert!(!release_is_newer("v1.0", "1.0.0"));
+        assert!(!release_is_newer("v0.9", "1.0.0"));
+    }
+
     use super::*;
 
     #[test]

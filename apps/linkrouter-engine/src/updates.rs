@@ -73,7 +73,7 @@ fn check(service: &Service) {
                 if announced {
                     service.ui_info(
                         &format!("Link Router {} is available", tag.trim_start_matches('v')),
-                        "Run `linkrouter update` to install it, or see what is new on the releases page.",
+                        "Run `linkrouter update` to install it. The releases page says what is new.",
                     );
                 }
             }
@@ -101,36 +101,10 @@ fn check_catalog(agent: &ureq::Agent, current: &str) -> Result<Option<String>, S
     Ok(Some(accepted.version))
 }
 
-/// `MAJOR.MINOR` or `MAJOR.MINOR.PATCH` as numbers.
-fn version_key(v: &str) -> Vec<u64> {
-    v.trim_start_matches('v').split('.').map(|p| p.parse().unwrap_or(0)).collect()
-}
-
-pub fn is_newer_app(tag: &str, current: &str) -> bool {
-    let (mut a, mut b) = (version_key(tag), version_key(current));
-    let n = a.len().max(b.len());
-    a.resize(n, 0);
-    b.resize(n, 0);
-    a > b
-}
-
 /// The tag of the latest release, if it is newer than this version.
 fn newest_release(agent: &ureq::Agent) -> Result<Option<String>, String> {
     let text = get(agent, RELEASE_API)?;
     let json: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     let tag = json.get("tag_name").and_then(|t| t.as_str()).ok_or("the release has no tag")?;
-    Ok(is_newer_app(tag, VERSION).then(|| tag.to_owned()))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn release_tags_compare_with_the_running_version() {
-        assert!(is_newer_app("v1.1", "1.0.0"));
-        assert!(is_newer_app("v1.0", "0.1.0"));
-        assert!(!is_newer_app("v1.0", "1.0.0"));
-        assert!(!is_newer_app("v0.9", "1.0.0"));
-    }
+    Ok(catalog::release_is_newer(tag, VERSION).then(|| tag.to_owned()))
 }

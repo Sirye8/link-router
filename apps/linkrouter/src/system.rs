@@ -48,7 +48,7 @@ pub fn install(startup: bool) -> Result<(), String> {
         if !src.is_file() || src == dst {
             continue;
         }
-        std::fs::copy(&src, &dst).map_err(|e| format!("Cannot copy {name}: {e}"))?;
+        replace_file(&src, &dst).map_err(|e| format!("Cannot copy {name}: {e}"))?;
         copied.push(name);
     }
     for required in ["linkrouter.exe", "linkrouter-engine.exe", "linkrouter-handler.exe"] {
@@ -91,6 +91,19 @@ pub fn install(startup: bool) -> Result<(), String> {
         launch::shell_open(&register::default_apps_page())?;
     }
     Ok(())
+}
+
+/// Copies over `dst`. A program that is running, such as this one during an
+/// update, cannot be overwritten but can be renamed, so it is moved aside
+/// first and removed on a later install.
+fn replace_file(src: &Path, dst: &Path) -> std::io::Result<()> {
+    let old = dst.with_extension("exe.old");
+    let _ = std::fs::remove_file(&old);
+    if std::fs::copy(src, dst).is_ok() {
+        return Ok(());
+    }
+    std::fs::rename(dst, &old)?;
+    std::fs::copy(src, dst).map(drop)
 }
 
 fn copy_dir(src: &Path, dst: &Path) -> Result<(), String> {

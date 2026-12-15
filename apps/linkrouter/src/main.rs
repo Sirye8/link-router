@@ -13,6 +13,7 @@ use linkrouter_windows::{browsers, discovery, dispatch, input, paths, register, 
 
 mod native;
 mod system;
+mod update;
 
 pub use native::{native_host_doctor, native_host_install, native_host_uninstall};
 
@@ -30,6 +31,7 @@ Setting up
   default                  Open the Windows page where Link Router becomes the default
   init [--force]           Create the configuration file with the browsers found on this PC
   doctor                   Check the configuration, engine, registration and apps
+  update [--check]         Install the newest release after checking its signature
 
 Using
   test <link> [--bypass] [--private]
@@ -73,6 +75,8 @@ fn main() -> ExitCode {
         ["unregister"] => system::unregister(),
         ["default"] => system::open_default_page(),
         ["doctor"] => system::doctor(),
+        ["update"] => update::update(false),
+        ["update", "--check"] => update::update(true),
         ["init"] => init(false),
         ["init", "--force"] => init(true),
         ["check"] => check(),

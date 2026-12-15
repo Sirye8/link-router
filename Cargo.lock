@@ -2723,6 +2723,7 @@ dependencies = [
  "linkrouter-core",
  "linkrouter-windows",
  "serde_json",
+ "ureq",
  "winresource",
 ]
 
