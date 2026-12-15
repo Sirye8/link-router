@@ -69,7 +69,8 @@ fn unmatched_links_go_to_the_fallback_browser_by_path() {
     let d = router("").route("https://example.com/page", Context::default()).unwrap();
     assert!(matches!(d.outcome, Outcome::Fallback { .. }));
     let Plan::Run { program, args, .. } = &d.fallback.plan else { panic!() };
-    assert!(program.ends_with("brave.exe"));
+    // Compared as text: Windows paths use backslashes, which other systems do not split on.
+    assert!(program.to_string_lossy().ends_with("brave.exe"), "{program:?}");
     assert_eq!(args, &["--single-argument", "https://example.com/page"]);
 }
 
