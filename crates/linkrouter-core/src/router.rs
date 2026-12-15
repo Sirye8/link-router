@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::path::PathBuf;
 
+use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::matcher::{Captures, CompiledMatch};
@@ -21,7 +22,8 @@ pub const MAX_URL_LEN: usize = 32 * 1024;
 const FORBIDDEN_URI_SCHEMES: &[&str] = &["http", "https", "file", "javascript", "vbscript", "data", "about", "ms-msdt", "search-ms"];
 
 /// Which group of rules a rule belongs to. Lower tiers are checked first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Tier {
     /// The user's own rules.
     Custom,
@@ -76,7 +78,8 @@ struct CompiledRule {
 }
 
 /// What to start.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Plan {
     /// Open an application address through Windows, such as `spotify:track:...`.
     OpenUri { uri: String, scheme: String },
@@ -85,7 +88,7 @@ pub enum Plan {
 }
 
 /// A plan with what the launcher must check before using it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Step {
     pub plan: Plan,
     /// Shown to the user, as in "Sent to Spotify".
@@ -98,7 +101,8 @@ pub struct Step {
     pub browser: bool,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Outcome {
     /// Start this.
     Open(Step),
@@ -113,7 +117,7 @@ pub enum Outcome {
 }
 
 /// One rule that matched a link.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RuleMatch {
     pub id: String,
     pub name: String,
@@ -125,7 +129,7 @@ pub struct RuleMatch {
 }
 
 /// How the link arrived.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Context {
     /// The bypass key was held, or the user chose "Open in browser instead".
     pub bypass: bool,
@@ -135,7 +139,7 @@ pub struct Context {
     pub private: bool,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Decision {
     /// The winning rule marks the link as private, such as a Jam invitation.
     /// Show only `display`, never the link or the address it became.
@@ -200,9 +204,16 @@ pub struct Router {
     browsers: BTreeMap<String, Browser>,
     fallback_browser: String,
     warnings: Vec<String>,
+    /// Rule ids turned off while the program runs, such as after a loop.
+    disabled: HashSet<String>,
 }
 
 impl Router {
+    /// Turns these rules off without changing the configuration.
+    pub fn set_disabled(&mut self, ids: impl IntoIterator<Item = String>) {
+        self.disabled = ids.into_iter().collect();
+    }
+
     /// Checks the configuration against the catalog and builds the rule list.
     /// Any error stops the build, so a broken file never replaces a working one.
     pub fn new(config: &Config, catalog: &Catalog) -> Result<Self, Problems> {
@@ -364,6 +375,7 @@ impl Router {
                 browsers: config.browsers.clone(),
                 fallback_browser: config.fallback_browser.clone(),
                 warnings: p.warnings,
+                disabled: HashSet::new(),
             })
         } else {
             Err(p)
@@ -402,7 +414,7 @@ impl Router {
         let url = parse_link(input)?;
         let mut matches = Vec::new();
         let mut winner: Option<(usize, &CompiledRule, Captures)> = None;
-        for rule in &self.rules {
+        for rule in self.rules.iter().filter(|r| !self.disabled.contains(&r.id)) {
             let mut captures = Captures::new();
             if rule.matcher.matches(&url, &mut captures) {
                 if winner.is_none() {

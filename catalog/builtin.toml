@@ -125,6 +125,20 @@ match = { hosts = ["spotify.link", "spotify.app.link"], path_regex = '^/[A-Za-z0
 url = "https://spotify.link/AbCdEf12345"
 expect = "resolve:spotify"
 
+[[resolver]]
+id = "spotify"
+hosts = ["spotify.link", "spotify.app.link", "spotify-alternate.app.link", "open.spotify.com"]
+max_hops = 5
+timeout_ms = 5000
+max_bytes = 262144
+# A Jam invitation first, so a page that also mentions a track still joins the Jam.
+[[resolver.extract]]
+regex = '(?:open\.spotify\.com/(?:intl-[a-z]{2,3}(?:-[a-zA-Z]{2,4})?/)?socialsession/|spotify://socialsession/|spotify:socialsession:)(?<token>[A-Za-z0-9]{10,64})'
+url = "https://open.spotify.com/socialsession/{token}"
+[[resolver.extract]]
+regex = 'open\.spotify\.com/(?:intl-[a-z]{2,3}(?:-[a-zA-Z]{2,4})?/)?(?<kind>track|album|artist|playlist|episode|show)/(?<id>[A-Za-z0-9]{22})'
+url = "https://open.spotify.com/{kind}/{id}"
+
 [[integration]]
 id = "steam"
 name = "Steam"
@@ -194,3 +208,9 @@ expect = "discord://-/channels/@me/234567890123456789"
 [[integration.category.test]]
 url = "https://discord.com/login"
 expect = "browser"
+
+# Removed by "tracking cleanup" when it is on. Matching always uses the
+# original link, and only these names are removed.
+[tracking]
+params = ["utm_*", "fbclid", "gclid", "dclid", "gbraid", "wbraid", "msclkid", "mc_cid", "mc_eid", "igshid", "si", "_hsenc", "_hsmi", "yclid", "twclid", "ttclid", "li_fat_id", "mkt_tok", "oly_anon_id", "oly_enc_id", "rb_clickid", "s_cid", "vero_id", "wickedid", "ref_src"]
+never_clean = ["accounts.google.com", "login.microsoftonline.com", "login.live.com", "appleid.apple.com", "paypal.com", "stripe.com", "checkout.stripe.com", "auth0.com", "okta.com"]

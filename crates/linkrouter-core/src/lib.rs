@@ -6,10 +6,14 @@
 pub mod catalog;
 pub mod config;
 pub mod guard;
+pub mod ipc;
 pub mod matcher;
 pub mod model;
 pub mod redact;
+pub mod resolve;
 pub mod router;
+pub mod state;
 pub mod template;
+pub mod tracking;
 
 pub use router::{Context, Decision, Outcome, Plan, Problems, Router, RuleMatch, Step, Tier};

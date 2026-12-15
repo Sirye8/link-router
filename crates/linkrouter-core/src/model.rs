@@ -255,4 +255,54 @@ pub struct Catalog {
     pub version: String,
     #[serde(rename = "integration")]
     pub integrations: Vec<Integration>,
+    #[serde(default, rename = "resolver")]
+    pub resolvers: Vec<ResolverSpec>,
+    #[serde(default)]
+    pub tracking: TrackingSpec,
+}
+
+/// How to follow a short link to the address it stands for.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResolverSpec {
+    pub id: String,
+    /// Every request, including each redirect, must go to one of these hosts over HTTPS.
+    pub hosts: Vec<String>,
+    #[serde(default = "default_hops")]
+    pub max_hops: u8,
+    #[serde(default = "default_timeout")]
+    pub timeout_ms: u32,
+    #[serde(default = "default_max_bytes")]
+    pub max_bytes: u32,
+    /// Tried in order on each redirect target, then on the page text.
+    #[serde(rename = "extract")]
+    pub extracts: Vec<Extract>,
+}
+
+fn default_hops() -> u8 {
+    5
+}
+fn default_timeout() -> u32 {
+    5000
+}
+fn default_max_bytes() -> u32 {
+    256 * 1024
+}
+
+/// A pattern with named groups, and the link built from them.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Extract {
+    pub regex: String,
+    pub url: String,
+}
+
+/// Tracking parameters that "tracking cleanup" removes.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct TrackingSpec {
+    /// Parameter names. A trailing `*` matches any ending, as in `utm_*`.
+    pub params: Vec<String>,
+    /// Hosts (and their subdomains) whose links are never cleaned, such as sign-in and payment sites.
+    pub never_clean: Vec<String>,
 }

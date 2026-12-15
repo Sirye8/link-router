@@ -64,6 +64,29 @@ pub fn check(catalog: &Catalog) -> Problems {
             }
         }
     }
+    let mut resolver_ids = HashSet::new();
+    for spec in &catalog.resolvers {
+        if !resolver_ids.insert(spec.id.as_str()) {
+            p.errors.push(format!("resolver \"{}\" appears twice", spec.id));
+        }
+        if let Err(e) = crate::resolve::Resolver::compile(spec) {
+            p.errors.push(e);
+        }
+    }
+    for integration in &catalog.integrations {
+        for cat in &integration.categories {
+            if let Some(r) = &cat.resolve {
+                if !resolver_ids.contains(r.as_str()) {
+                    p.errors.push(format!("{} \u{203a} {}: there is no resolver \"{r}\"", integration.name, cat.id));
+                }
+            }
+        }
+    }
+    for host in &catalog.tracking.never_clean {
+        if crate::matcher::normalize_host(host).is_err() {
+            p.errors.push(format!("tracking.never_clean: \"{host}\" is not a host name"));
+        }
+    }
     if !p.errors.is_empty() {
         return p;
     }
