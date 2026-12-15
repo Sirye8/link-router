@@ -29,7 +29,8 @@ for your user; it does not change your default browser.
 | `extension/` | The Brave extension (Manifest V3) |
 | `catalog/builtin.toml` | Built-in apps and their link types, with tests. Signed by `catalog/builtin.toml.sig` |
 | `tools/sign` | Signs the catalog and releases |
-| `tools/package.ps1` | Builds the release zip, its SHA-256 file and its signature |
+| `tools/package.ps1` | Builds the setup file, the release zip and the extension zip, each with a SHA-256 file and a signature |
+| `tools/notices.py` | Regenerates NOTICE and `licenses/` from the crates the programs use |
 | `tools/make-icon.py` | Draws the app, tray and extension icons |
 
 ## How a link travels
@@ -80,10 +81,12 @@ don't commit those.
 
 1. Set the version in `Cargo.toml` (`MAJOR.MINOR.0`) and commit it as
    `chore(release): set version to MAJOR.MINOR`.
-2. Run `powershell -File tools\package.ps1`. It writes
-   `dist\LinkRouter-MAJOR.MINOR-windows-x64.zip`, a `.sha256` file and a `.sig`
-   file.
-3. Tag `vMAJOR.MINOR` and attach all three to the GitHub release.
+2. If dependencies changed, run `python tools/notices.py` and commit NOTICE and
+   `licenses/`.
+3. Run `powershell -File tools\package.ps1`. It writes `LinkRouter-MAJOR.MINOR-setup.exe`,
+   `-windows-x64.zip` and `-brave-extension.zip` to `dist\`, each with a `.sha256`
+   and a `.sig` file.
+4. Tag `vMAJOR.MINOR` and attach all nine files to the GitHub release.
    `linkrouter update` installs a release only when the `.sig` matches.
 
 ## Checked by hand
