@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/linkrouter-core", "crates/linkrouter-windows", "apps/linkrouter", "apps/linkrouter-engine", "apps/linkrouter-handler", "tools/sign", "apps/linkrouter-native-host", "apps/linkrouter-settings"]
 
 [workspace.package]
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 license = "UNLICENSED"
 publish = false
