@@ -46,8 +46,7 @@ pub fn install(startup: bool) -> Result<(), String> {
             return Err(format!("{required} is missing from {}. Build with `cargo build --release` first.", from.display()));
         }
     }
-    let extension = from.join("extension");
-    if extension.is_dir() {
+    if let Some(extension) = crate::native::extension_dir(&from).filter(|e| *e != dir.join("extension")) {
         copy_dir(&extension, &dir.join("extension"))?;
     }
     let icon = dir.join("icon.png");
@@ -140,13 +139,17 @@ pub fn register_here() -> Result<(), String> {
     register::register(&handler)?;
     notify::register_app_id(None)?;
     println!("Registered {} as a web link handler.", handler.display());
+    if let Some(line) = crate::native_host_install(&here()?)? {
+        println!("{line}");
+    }
     println!("Run `linkrouter default` to choose it in Windows Settings.");
     Ok(())
 }
 
 pub fn unregister() -> Result<(), String> {
     register::unregister()?;
-    println!("Removed the web link handler registration and the startup entry.");
+    crate::native_host_uninstall()?;
+    println!("Removed the web link handler registration, the Brave helper and the startup entry.");
     Ok(())
 }
 
