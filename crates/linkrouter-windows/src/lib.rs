@@ -4,8 +4,12 @@
 #![cfg(windows)]
 
 pub mod browsers;
+pub mod client;
+pub mod input;
 pub mod launch;
 pub mod paths;
+pub mod pipe;
+pub mod register;
 pub mod registry;
 pub mod setup;
 pub mod signals;

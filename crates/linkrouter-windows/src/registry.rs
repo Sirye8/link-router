@@ -4,7 +4,8 @@ use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::{ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS};
 use windows_sys::Win32::System::Registry::{
-    HKEY, HKEY_CLASSES_ROOT, KEY_READ, RRF_RT_REG_SZ, RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, RegQueryValueExW,
+    HKEY, HKEY_CLASSES_ROOT, KEY_READ, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RRF_RT_REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteKeyValueW, RegDeleteTreeW,
+    RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
 };
 
 use crate::wide::{from_wide, wide};
@@ -90,6 +91,50 @@ impl Drop for Key {
     fn drop(&mut self) {
         // SAFETY: the handle came from RegOpenKeyExW and is closed once.
         unsafe { RegCloseKey(self.0) };
+    }
+}
+
+/// Sets a string value, creating the key if needed. `None` is the default value.
+pub fn set_string(root: Root, path: &str, name: Option<&str>, value: &str) -> Result<(), String> {
+    let path_w = wide(path)?;
+    let name_w = name.map(wide).transpose()?;
+    let value_w = wide(value)?;
+    let mut key: HKEY = null_mut();
+    // SAFETY: strings are null-terminated; the key is closed below.
+    unsafe {
+        let status = RegCreateKeyExW(root.handle(), path_w.as_ptr(), 0, null(), REG_OPTION_NON_VOLATILE, KEY_WRITE, null(), &mut key, null_mut());
+        if status != 0 {
+            return Err(format!("cannot create {path}: {}", std::io::Error::from_raw_os_error(status as i32)));
+        }
+        let status = RegSetValueExW(key, name_w.as_ref().map_or(null(), |n| n.as_ptr()), 0, REG_SZ, value_w.as_ptr().cast(), (value_w.len() * 2) as u32);
+        RegCloseKey(key);
+        if status != 0 {
+            return Err(format!("cannot write {path}: {}", std::io::Error::from_raw_os_error(status as i32)));
+        }
+    }
+    Ok(())
+}
+
+/// Deletes a key and everything under it. A missing key is not an error.
+pub fn delete_tree(root: Root, path: &str) -> Result<(), String> {
+    let path_w = wide(path)?;
+    // SAFETY: null-terminated path.
+    let status = unsafe { RegDeleteTreeW(root.handle(), path_w.as_ptr()) };
+    match status {
+        0 | 2 => Ok(()),
+        s => Err(format!("cannot delete {path}: {}", std::io::Error::from_raw_os_error(s as i32))),
+    }
+}
+
+/// Deletes one value. A missing value is not an error.
+pub fn delete_value(root: Root, path: &str, name: &str) -> Result<(), String> {
+    let path_w = wide(path)?;
+    let name_w = wide(name)?;
+    // SAFETY: null-terminated strings.
+    let status = unsafe { RegDeleteKeyValueW(root.handle(), path_w.as_ptr(), name_w.as_ptr()) };
+    match status {
+        0 | 2 => Ok(()),
+        s => Err(format!("cannot delete {path}\\{name}: {}", std::io::Error::from_raw_os_error(s as i32))),
     }
 }
 
