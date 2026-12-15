@@ -5,6 +5,7 @@
 
 pub mod catalog;
 pub mod config;
+pub mod edit;
 pub mod guard;
 pub mod ipc;
 pub mod matcher;
