@@ -75,11 +75,10 @@ pub fn check(catalog: &Catalog) -> Problems {
     }
     for integration in &catalog.integrations {
         for cat in &integration.categories {
-            if let Some(r) = &cat.resolve {
-                if !resolver_ids.contains(r.as_str()) {
+            if let Some(r) = &cat.resolve
+                && !resolver_ids.contains(r.as_str()) {
                     p.errors.push(format!("{} \u{203a} {}: there is no resolver \"{r}\"", integration.name, cat.id));
                 }
-            }
         }
     }
     for host in &catalog.tracking.never_clean {

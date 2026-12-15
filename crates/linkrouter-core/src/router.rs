@@ -407,8 +407,9 @@ impl Router {
     }
 
     /// The active rules in the order they are checked.
+    /// The active rules in checking order, without those turned off at run time.
     pub fn rules(&self) -> Vec<RuleMatch> {
-        self.rules.iter().map(rule_match).collect()
+        self.rules.iter().filter(|r| !self.disabled.contains(&r.id)).map(rule_match).collect()
     }
 
     /// Sites the browser extension should watch. `None` when some rule is
@@ -550,6 +551,30 @@ fn rule_match(r: &CompiledRule) -> RuleMatch {
         verification: r.verification,
         notice: r.notice,
     }
+}
+
+/// The first http or https link in a piece of text, such as a chat message
+/// on the clipboard. Trailing punctuation that is usually not part of the
+/// link, like a full stop or an unmatched closing bracket, is left out.
+pub fn first_link(text: &str) -> Option<String> {
+    let lower = text.to_ascii_lowercase();
+    let start = [lower.find("https://"), lower.find("http://")].into_iter().flatten().min()?;
+    let rest = &text[start..];
+    let end = rest.find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"' | '`')).unwrap_or(rest.len());
+    let mut link = &rest[..end];
+    while let Some(last) = link.chars().last() {
+        let drop = match last {
+            ')' => link.matches('(').count() < link.matches(')').count(),
+            ']' => link.matches('[').count() < link.matches(']').count(),
+            '.' | ',' | ';' | ':' | '!' | '?' | '\'' => true,
+            _ => false,
+        };
+        if !drop {
+            break;
+        }
+        link = &link[..link.len() - last.len_utf8()];
+    }
+    (link.len() > "https://".len()).then(|| link.to_owned())
 }
 
 /// Parses an incoming link. Anything that is not a clean, absolute URL is refused.

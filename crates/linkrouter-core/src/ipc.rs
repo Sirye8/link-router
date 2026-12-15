@@ -69,7 +69,7 @@ pub enum Request {
 #[serde(tag = "reply", rename_all = "snake_case")]
 pub enum Response {
     /// Launch this decision.
-    Route { id: u64, decision: Decision },
+    Route { id: u64, decision: Box<Decision> },
     /// Still working, for example resolving a short link. Wait longer.
     Working { message: String },
     /// Do nothing, for example the second half of a double click.

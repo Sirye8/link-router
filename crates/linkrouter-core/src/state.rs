@@ -28,6 +28,10 @@ pub struct State {
     pub gave_up: bool,
     /// Rule ids the loop guard turned off.
     pub rules_off_after_loop: Vec<String>,
+    /// The "how to reopen Settings" message was shown after hiding the tray icon.
+    pub tray_hide_explained: bool,
+    /// The current default browser when Link Router last checked, to notice once if another app takes over.
+    pub last_seen_default: Option<String>,
 }
 
 impl State {

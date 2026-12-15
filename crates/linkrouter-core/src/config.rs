@@ -90,6 +90,23 @@ pub fn backup_dir(config_path: &Path) -> PathBuf {
     config_path.parent().unwrap_or(Path::new(".")).join("backups")
 }
 
+/// Changes values in the `[settings]` section, keeping the rest of the file,
+/// comments included, exactly as it was. The result is checked before it is
+/// returned.
+pub fn edit_settings(text: &str, changes: &[(&str, toml_edit::Value)]) -> Result<String, String> {
+    let mut doc: toml_edit::DocumentMut = text.parse().map_err(|e| format!("The file is not valid TOML: {e}"))?;
+    if !doc.contains_key("settings") {
+        doc["settings"] = toml_edit::table();
+    }
+    let table = doc["settings"].as_table_mut().ok_or("`settings` must be a table")?;
+    for (key, value) in changes {
+        table[*key] = toml_edit::value(value.clone());
+    }
+    let out = doc.to_string();
+    parse_config(&out)?;
+    Ok(out)
+}
+
 /// A browser found on this PC, for the first configuration file.
 #[derive(Debug, Clone)]
 pub struct FoundBrowser {
@@ -178,6 +195,18 @@ mod tests {
         assert_eq!(config.fallback_browser, "brave");
         assert!(config.apps["spotify"].enabled);
         crate::router::Router::new(&config, &crate::catalog::builtin()).unwrap();
+    }
+
+    #[test]
+    fn settings_edits_keep_comments() {
+        let text = default_config_text(&[brave()], "brave");
+        let out = edit_settings(&text, &[("show_tray_icon", false.into())]).unwrap();
+        assert!(out.contains("# Link Router configuration."));
+        assert!(!parse_config(&out).unwrap().settings.show_tray_icon);
+        let again = edit_settings(&out, &[("show_tray_icon", true.into())]).unwrap();
+        assert!(parse_config(&again).unwrap().settings.show_tray_icon);
+        assert!(edit_settings(&text, &[("history", "everything".into())]).is_ok(), "value checks happen in the router");
+        assert!(edit_settings(&text, &[("no_such_key", true.into())]).is_err());
     }
 
     #[test]
