@@ -56,7 +56,7 @@ Rules are checked in this order, and the first one that matches wins:
 2. App rules you edited, in `app_order`.
 3. Built-in app rules, with the more specific rule first.
 
-Holding the bypass key (phase 2) or pausing Link Router skips all of them and
+Holding the bypass key (Alt) or pausing Link Router skips all of them and
 opens the browser.
 
 ```toml
