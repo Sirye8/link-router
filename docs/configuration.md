@@ -1,0 +1,118 @@
+# Configuration
+
+Link Router reads `%APPDATA%\LinkRouter\config.toml`. Set the `LINKROUTER_CONFIG`
+environment variable to use a different file. `linkrouter init` creates the file
+with the browsers found on your PC.
+
+After each edit, run `linkrouter check`. The engine reloads the file whenever it
+changes. If a change has a mistake, the engine keeps the last working version and
+writes the reason to `%LOCALAPPDATA%\LinkRouter\logs\engine.log`. Every save made
+through Link Router first copies the old file to `backups\`, which keeps the ten
+newest copies.
+
+## Top level
+
+```toml
+version = 1                  # required
+fallback_browser = "brave"   # a browser id from [browsers]
+app_order = ["spotify"]      # optional: the order of edited app rules
+```
+
+## Browsers
+
+```toml
+[browsers.brave]
+name = "Brave"
+path = 'C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe'
+kind = "chromium"            # chromium, firefox or other
+# args = ["--new-window", "{url}"]   # for kind = "other" only
+```
+
+Single quotes keep backslashes in Windows paths as they are.
+
+## Apps from the catalog
+
+Run `linkrouter catalog` to see each app's link categories and whether they are on.
+
+```toml
+[apps.spotify]
+enabled = true
+
+[apps.spotify.categories.artist]
+enabled = false                      # turn one category off
+
+[apps.spotify.categories.track]
+open = { uri = "spotify:album:{id}" }  # changing a category makes it an edited app rule
+```
+
+Steam and Discord start off because their addresses come from community sources
+and have not been tested on this PC yet.
+
+## Your own rules
+
+Rules are checked in this order, and the first one that matches wins:
+
+1. Your rules, from top to bottom of the file.
+2. App rules you edited, in `app_order`.
+3. Built-in app rules, with the more specific rule first.
+
+Holding the bypass key (phase 2) or pausing Link Router skips all of them and
+opens the browser.
+
+```toml
+[[rule]]
+name = "GitHub repositories in GitHub Desktop"
+match = { hosts = ["github.com"], path_regex = '^/(?<owner>[\w.-]+)/(?<repo>[\w.-]+)/?$' }
+open = { uri = "x-github-client://openRepo/https://github.com/{owner}/{repo}" }
+fallback = { browser = "firefox" }   # optional, replaces fallback_browser for this rule
+```
+
+### Conditions (`match`)
+
+All the conditions you write must match. An empty `match = {}` matches every web
+link, and `linkrouter check` warns about it.
+
+| Key | Matches |
+|---|---|
+| `hosts` | Exact host names: `["github.com"]` does not match `gist.github.com` |
+| `domains` | A domain and all of its subdomains: `["github.com"]` |
+| `schemes` | Defaults to `["http", "https"]` |
+| `url`, `url_prefix` | The whole link, or its beginning |
+| `url_regex`, `path_regex` | Regular expressions. Named groups such as `(?<id>…)` become variables |
+| `path` | Path patterns with `*` and `?`, for example `["/watch", "*.pdf"]` |
+| `query` | Query values by name, for example `{ v = "*" }` |
+| `fragment` | The part after `#` |
+| `any` | A list of conditions where at least one must match |
+| `exclude` | A list of conditions where none may match |
+
+Regular expressions run in linear time, so a pattern cannot slow Link Router down.
+
+### Destinations (`open` and `fallback`)
+
+Use exactly one of these:
+
+| Key | Does |
+|---|---|
+| `uri = "app:…"` | Opens an application address. Web, `file:` and script schemes are refused |
+| `program = 'C:\…\app.exe'`, `args = [...]`, `cwd` | Starts a program. Only full paths to `.exe` files are allowed |
+| `browser = "id"`, `profile`, `container`, `url` | Opens a browser. `container` needs Brave 1.95 or newer. `url = "https://…{path}"` sends a rewritten http or https link instead of the original |
+| `ask = true` | Asks where to open it (settings app; falls back until then) |
+| `ignore = true` | Does nothing |
+
+`only_if_running = "Spotify.exe"` uses the fallback when that program is not running.
+
+### Variables
+
+`{url}`, `{encoded_url}`, `{scheme}`, `{host}`, `{domain}` (the host without
+`www.`), `{path}`, `{query}`, `{fragment}`, `{seg1}`, `{seg2}`, and so on for path
+segments, plus every named regex group. Write `{{` and `}}` for literal braces.
+
+Each value fills one argument and never splits into two. A value that would make
+an argument start with `-` or `/` is refused, so a link cannot turn into an
+option for the program.
+
+## Private links
+
+Jam invitations and short links are marked private. Logs, `linkrouter test` and
+history show only the site, never the invitation code. Links from private browser
+windows are never stored.
