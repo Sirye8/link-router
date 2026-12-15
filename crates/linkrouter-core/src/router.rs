@@ -224,11 +224,7 @@ impl Router {
         let mut rules = Vec::new();
 
         if config.version != crate::config::CONFIG_VERSION {
-            p.errors.push(format!(
-                "the file is version {}, this program reads version {}",
-                config.version,
-                crate::config::CONFIG_VERSION
-            ));
+            p.errors.push(format!("the file is version {}, this program reads version {}", config.version, crate::config::CONFIG_VERSION));
         }
         let s = &config.settings;
         if !matches!(s.bypass_key.as_str(), "alt" | "off") {
@@ -256,10 +252,7 @@ impl Router {
             }
         }
         if !config.browsers.contains_key(&config.fallback_browser) {
-            p.errors.push(format!(
-                "fallback_browser is \"{}\", but there is no [browsers.{}]",
-                config.fallback_browser, config.fallback_browser
-            ));
+            p.errors.push(format!("fallback_browser is \"{}\", but there is no [browsers.{}]", config.fallback_browser, config.fallback_browser));
         }
 
         let mut ids = HashSet::new();
@@ -373,11 +366,7 @@ impl Router {
         // Among untouched catalog rules, the more specific rule first.
         rules.sort_by(|a, b| {
             a.tier.cmp(&b.tier).then_with(|| {
-                if a.tier == Tier::Catalog {
-                    b.specificity.cmp(&a.specificity).then(a.position.cmp(&b.position))
-                } else {
-                    a.position.cmp(&b.position)
-                }
+                if a.tier == Tier::Catalog { b.specificity.cmp(&a.specificity).then(a.position.cmp(&b.position)) } else { a.position.cmp(&b.position) }
             })
         });
         // Shown positions count from 1 within each tier, in checking order.
@@ -509,7 +498,13 @@ impl Router {
                 let uri = template.expand(vars);
                 check_expanded_uri(&uri, template)?;
                 let scheme = uri.split(':').next().unwrap_or("").to_ascii_lowercase();
-                Step { plan: Plan::OpenUri { uri, scheme }, label: target.label.clone(), only_if_running: target.only_if_running.clone(), container: None, browser: false }
+                Step {
+                    plan: Plan::OpenUri { uri, scheme },
+                    label: target.label.clone(),
+                    only_if_running: target.only_if_running.clone(),
+                    container: None,
+                    browser: false,
+                }
             }
             TargetKind::Program { path, args, cwd } => {
                 let mut out = Vec::new();
@@ -667,9 +662,10 @@ fn compile_target(t: &Target, captures: &[String], config: &Config, app_label: O
         (TargetKind::Ignore, "Nothing".into())
     };
     if let Some(name) = &t.only_if_running
-        && (!name.to_ascii_lowercase().ends_with(".exe") || name.contains(['\\', '/'])) {
-            p.errors.push(format!("{place}: only_if_running must be a file name such as Spotify.exe"));
-        }
+        && (!name.to_ascii_lowercase().ends_with(".exe") || name.contains(['\\', '/']))
+    {
+        p.errors.push(format!("{place}: only_if_running must be a file name such as Spotify.exe"));
+    }
     Some(CompiledTarget { kind, label, only_if_running: t.only_if_running.clone() })
 }
 
@@ -688,7 +684,9 @@ fn template(source: &str, captures: &[String], place: &str, p: &mut Problems) ->
 /// cannot be made safe for text that comes from a link.
 pub fn check_program_path(path: &str) -> Result<(), String> {
     let p = std::path::Path::new(path);
-    let absolute = p.is_absolute() || path.starts_with("\\\\") || (path.len() > 2 && path.as_bytes()[1] == b':' && (path.as_bytes()[2] == b'\\' || path.as_bytes()[2] == b'/'));
+    let absolute = p.is_absolute()
+        || path.starts_with("\\\\")
+        || (path.len() > 2 && path.as_bytes()[1] == b':' && (path.as_bytes()[2] == b'\\' || path.as_bytes()[2] == b'/'));
     if !absolute {
         return Err(format!("\"{path}\" must be a full path, such as C:\\Program Files\\App\\app.exe"));
     }
@@ -757,7 +755,13 @@ pub fn browser_step(browser: &Browser, url: &str, profile: Option<&str>, contain
         Some(c) => format!("{} ({c})", browser.name),
         None => browser.name.clone(),
     };
-    Step { plan: Plan::Run { program: PathBuf::from(&browser.path), args, cwd: None }, label, only_if_running: None, container: container.map(str::to_owned), browser: true }
+    Step {
+        plan: Plan::Run { program: PathBuf::from(&browser.path), args, cwd: None },
+        label,
+        only_if_running: None,
+        container: container.map(str::to_owned),
+        browser: true,
+    }
 }
 
 /// True when the step passes the original web link to another application,

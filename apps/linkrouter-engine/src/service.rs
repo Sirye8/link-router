@@ -315,7 +315,11 @@ impl Service {
                 if changed {
                     self.reload();
                 }
-                reply(if changed { Response::Done { message: format!("Rule {id} is on again.") } } else { Response::Error { message: format!("Rule {id} was not turned off.") } });
+                reply(if changed {
+                    Response::Done { message: format!("Rule {id} is on again.") }
+                } else {
+                    Response::Error { message: format!("Rule {id} was not turned off.") }
+                });
             }
             Request::BrowserState => reply(Response::BrowserState(self.browser_state())),
             Request::WatchBrowserState { generation } => reply(Response::BrowserState(self.watch_browser_state(generation))),

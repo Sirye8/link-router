@@ -9,7 +9,8 @@ use std::ptr::null;
 use linkrouter_core::model::Catalog;
 use serde::{Deserialize, Serialize};
 use windows_sys::Win32::UI::Shell::{
-    ASSOCF_INIT_IGNOREUNKNOWN, ASSOCF_IS_PROTOCOL, ASSOCF_NOTRUNCATE, ASSOCSTR, ASSOCSTR_COMMAND, ASSOCSTR_EXECUTABLE, ASSOCSTR_FRIENDLYAPPNAME, AssocQueryStringW,
+    ASSOCF_INIT_IGNOREUNKNOWN, ASSOCF_IS_PROTOCOL, ASSOCF_NOTRUNCATE, ASSOCSTR, ASSOCSTR_COMMAND, ASSOCSTR_EXECUTABLE, ASSOCSTR_FRIENDLYAPPNAME,
+    AssocQueryStringW,
 };
 
 use crate::registry::{Key, Root};
@@ -145,9 +146,42 @@ pub fn installed_apps() -> Vec<InstalledApp> {
 fn is_system(scheme: &str, exe: &str) -> bool {
     let windir = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".into()).to_ascii_lowercase();
     let exe = exe.to_ascii_lowercase();
-    ["ms-", "microsoft", "windows", "search", "res", "file", "ftp", "http", "mailto", "callto", "tel", "shell", "mk", "its", "javascript", "vbscript", "about", "ldap", "news", "nntp", "snews", "telnet", "rlogin", "tn3270", "hcp", "mms", "msnim", "outlook", "onenote", "read", "zune", "xbox"]
-        .iter()
-        .any(|p| scheme.starts_with(p))
+    [
+        "ms-",
+        "microsoft",
+        "windows",
+        "search",
+        "res",
+        "file",
+        "ftp",
+        "http",
+        "mailto",
+        "callto",
+        "tel",
+        "shell",
+        "mk",
+        "its",
+        "javascript",
+        "vbscript",
+        "about",
+        "ldap",
+        "news",
+        "nntp",
+        "snews",
+        "telnet",
+        "rlogin",
+        "tn3270",
+        "hcp",
+        "mms",
+        "msnim",
+        "outlook",
+        "onenote",
+        "read",
+        "zune",
+        "xbox",
+    ]
+    .iter()
+    .any(|p| scheme.starts_with(p))
         || exe.starts_with(&windir)
         || exe.contains("systemapps")
 }

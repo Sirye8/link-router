@@ -37,13 +37,7 @@ pub fn start(service: Arc<Service>) {
 }
 
 fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .https_only(true)
-        .max_redirects(3)
-        .timeout_global(Some(Duration::from_secs(20)))
-        .user_agent("LinkRouter")
-        .build()
-        .into()
+    ureq::Agent::config_builder().https_only(true).max_redirects(3).timeout_global(Some(Duration::from_secs(20))).user_agent("LinkRouter").build().into()
 }
 
 fn get(agent: &ureq::Agent, url: &str) -> Result<String, String> {

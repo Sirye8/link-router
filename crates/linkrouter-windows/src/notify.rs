@@ -39,12 +39,7 @@ pub struct Button<'a> {
 pub fn show(tag: &str, title: &str, text: &str, buttons: &[Button<'_>]) -> Result<(), String> {
     let mut actions = String::new();
     for b in buttons {
-        actions.push_str(&format!(
-            r#"<action content="{}" activationType="protocol" arguments="{}:{}"/>"#,
-            escape(b.label),
-            ACTION_SCHEME,
-            escape(b.action)
-        ));
+        actions.push_str(&format!(r#"<action content="{}" activationType="protocol" arguments="{}:{}"/>"#, escape(b.label), ACTION_SCHEME, escape(b.action)));
     }
     let xml = format!(
         r#"<toast activationType="protocol" launch="{ACTION_SCHEME}:settings" duration="short"><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual>{}<audio silent="true"/></toast>"#,

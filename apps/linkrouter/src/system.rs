@@ -3,8 +3,8 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use linkrouter_core::ipc::{Request, Response, VERSION};
 use linkrouter_core::catalog;
+use linkrouter_core::ipc::{Request, Response, VERSION};
 use linkrouter_windows::install::{self, PROGRAMS};
 use linkrouter_windows::launch::{file_version, process_running};
 use linkrouter_windows::signals::{ENGINE_MUTEX, ENGINE_QUIT, Event, SETTINGS_MUTEX, SETTINGS_QUIT, SingleInstance};
@@ -263,7 +263,10 @@ pub fn doctor() -> Result<(), String> {
     } else {
         r.warn(
             "default for web links",
-            &format!("{} (only links clicked in Brave are routed; run `linkrouter default` to change)", register::current_default().unwrap_or_else(|| "unknown".into())),
+            &format!(
+                "{} (only links clicked in Brave are routed; run `linkrouter default` to change)",
+                register::current_default().unwrap_or_else(|| "unknown".into())
+            ),
         );
     }
     match register::startup_command() {
@@ -313,7 +316,9 @@ pub fn doctor() -> Result<(), String> {
                 match browsers::brave_containers(target.profile.as_deref()) {
                     Ok((false, _)) => r.fail("container", &format!("\"{container}\" is used by rule {}, but containers are off in Brave", rule.name)),
                     Ok((true, names)) if names.iter().any(|n| n == container) => r.ok("container", container),
-                    Ok((true, names)) => r.fail("container", &format!("rule {} uses \"{container}\", which Brave does not have (it has: {})", rule.name, names.join(", "))),
+                    Ok((true, names)) => {
+                        r.fail("container", &format!("rule {} uses \"{container}\", which Brave does not have (it has: {})", rule.name, names.join(", ")))
+                    }
                     Err(e) => r.warn("container", &e),
                 }
             }
@@ -329,4 +334,3 @@ pub fn doctor() -> Result<(), String> {
         Err(format!("{} problem(s) found.", r.problems))
     }
 }
-

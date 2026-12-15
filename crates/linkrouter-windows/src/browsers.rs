@@ -65,11 +65,7 @@ pub fn program_from_command(command: &str) -> Option<String> {
 /// The browser to use when nothing else is set: Brave if present, then the
 /// first Chromium browser, then anything.
 pub fn preferred(browsers: &[FoundBrowser]) -> Option<&FoundBrowser> {
-    browsers
-        .iter()
-        .find(|b| b.id == "brave")
-        .or_else(|| browsers.iter().find(|b| b.kind == BrowserKind::Chromium))
-        .or_else(|| browsers.first())
+    browsers.iter().find(|b| b.id == "brave").or_else(|| browsers.iter().find(|b| b.kind == BrowserKind::Chromium)).or_else(|| browsers.first())
 }
 
 /// Brave's containers for one profile: whether the feature is on, and their names.
@@ -92,7 +88,10 @@ mod tests {
     #[test]
     fn reads_program_paths_from_commands() {
         assert_eq!(program_from_command(r#""C:\Program Files\B\brave.exe" --single-argument %1"#).as_deref(), Some(r"C:\Program Files\B\brave.exe"));
-        assert_eq!(program_from_command(r"C:\Program Files\Internet Explorer\iexplore.exe").as_deref(), Some(r"C:\Program Files\Internet Explorer\iexplore.exe"));
+        assert_eq!(
+            program_from_command(r"C:\Program Files\Internet Explorer\iexplore.exe").as_deref(),
+            Some(r"C:\Program Files\Internet Explorer\iexplore.exe")
+        );
         assert_eq!(program_from_command("rundll32 something"), None);
     }
 

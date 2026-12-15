@@ -22,7 +22,6 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, Vec
 
 slint::include_modules!();
 
-
 struct Ctx {
     ui: slint::Weak<MainWindow>,
     path: PathBuf,
@@ -412,7 +411,8 @@ fn connect(ctx: &Rc<Ctx>) {
 
     // Settings
     b.on_set_startup(with!(c, move |on| {
-        let r = register::set_startup(on.then(engine_exe).as_deref()).map(|()| if on { "Starts with Windows." } else { "No longer starts with Windows." }.to_owned());
+        let r = register::set_startup(on.then(engine_exe).as_deref())
+            .map(|()| if on { "Starts with Windows." } else { "No longer starts with Windows." }.to_owned());
         report(&c, r);
         refresh_config(&c);
     }));
@@ -434,7 +434,10 @@ fn connect(ctx: &Rc<Ctx>) {
             change(&c, "Fallback browser saved.", |t| edit::set_top(t, "fallback_browser", id.as_str().into()));
         }
     }));
-    b.on_open_default_apps(with!(c, move || report(&c, launch::shell_open(&register::default_apps_page()).map(|()| "Choose Link Router for HTTP and HTTPS.".to_owned()))));
+    b.on_open_default_apps(with!(c, move || report(
+        &c,
+        launch::shell_open(&register::default_apps_page()).map(|()| "Choose Link Router for HTTP and HTTPS.".to_owned())
+    )));
     b.on_set_routing(with!(c, move |on| {
         report(&c, ask(Request::SetRouting { enabled: on }));
         refresh_status(&c);
@@ -549,4 +552,3 @@ fn refresh_other_apps(ctx: &Ctx, rescan: bool) {
     let Some(ui) = ctx.ui.upgrade() else { return };
     view::fill_other_apps(&ui, rescan);
 }
-

@@ -23,14 +23,14 @@ use windows_sys::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, RegisterHotKey, UnregisterHotKey};
 use windows_sys::Win32::UI::Shell::{
-    NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION, NIN_SELECT, NOTIFYICON_VERSION_4,
-    NOTIFYICONDATAW, Shell_NotifyIconW,
+    NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION, NIN_SELECT, NOTIFYICON_VERSION_4, NOTIFYICONDATAW,
+    Shell_NotifyIconW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DispatchMessageW, GetCursorPos, HICON, IMAGE_ICON, KillTimer,
-    LR_DEFAULTSIZE, LoadImageW, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING, MSG, MsgWaitForMultipleObjects, PM_REMOVE, PeekMessageW, PostMessageW,
-    QS_ALLINPUT, RegisterClassExW, RegisterWindowMessageW, SetForegroundWindow, SetTimer, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
-    TranslateMessage, WM_APP, WM_CONTEXTMENU, WM_HOTKEY, WM_NULL, WM_QUIT, WM_TIMER, WNDCLASSEXW,
+    AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DispatchMessageW, GetCursorPos, HICON, IMAGE_ICON, KillTimer, LR_DEFAULTSIZE,
+    LoadImageW, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING, MSG, MsgWaitForMultipleObjects, PM_REMOVE, PeekMessageW, PostMessageW, QS_ALLINPUT,
+    RegisterClassExW, RegisterWindowMessageW, SetForegroundWindow, SetTimer, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage, WM_APP,
+    WM_CONTEXTMENU, WM_HOTKEY, WM_NULL, WM_QUIT, WM_TIMER, WNDCLASSEXW,
 };
 
 use crate::service::{Service, UiEvent};
@@ -217,7 +217,12 @@ fn handle_event(app: &mut App, event: UiEvent) {
         UiEvent::Refresh => refresh(app),
         UiEvent::Sent { app: target, token } => {
             let action = format!("undo/{token}");
-            let shown = notify::show(&token, &format!("Sent to {target}"), "Wrong place? Open the link in your browser.", &[Button { label: "Open in browser instead", action: &action }]);
+            let shown = notify::show(
+                &token,
+                &format!("Sent to {target}"),
+                "Wrong place? Open the link in your browser.",
+                &[Button { label: "Open in browser instead", action: &action }],
+            );
             if shown.is_ok() {
                 remove_later(app, token);
             }
@@ -431,10 +436,8 @@ fn hide_icon(app: &mut App) {
             if !state.tray_hide_explained {
                 state.tray_hide_explained = true;
                 let _ = state.save(&dir);
-                app.service.ui_info(
-                    "The tray icon is hidden",
-                    "Link Router keeps working. To reach Settings, open Link Router from the Start menu or run it again.",
-                );
+                app.service
+                    .ui_info("The tray icon is hidden", "Link Router keeps working. To reach Settings, open Link Router from the Start menu or run it again.");
             }
         }
         Err(e) => app.service.log.write(&format!("Could not hide the tray icon: {e}")),
@@ -495,7 +498,12 @@ fn check_default_browser(app: &mut App) {
     let was_ours = state.last_seen_default.as_deref() == Some(register::PROG_ID);
     if was_ours && now.as_deref() != Some(register::PROG_ID) {
         let tag = "default-changed".to_owned();
-        let _ = notify::show(&tag, "Link Router is no longer the default", "Another app took over web links. Choose Link Router again to keep routing them.", &[Button { label: "Choose default app", action: "default-apps" }]);
+        let _ = notify::show(
+            &tag,
+            "Link Router is no longer the default",
+            "Another app took over web links. Choose Link Router again to keep routing them.",
+            &[Button { label: "Choose default app", action: "default-apps" }],
+        );
     }
     if state.last_seen_default != now {
         state.last_seen_default = now;

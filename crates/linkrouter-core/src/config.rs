@@ -25,9 +25,7 @@ pub fn parse_config(text: &str) -> Result<Config, String> {
         None => return Err("The file has no `version` line. Add `version = 1` at the top.".into()),
     };
     if version > i64::from(CONFIG_VERSION) {
-        return Err(format!(
-            "The file is version {version}, made by a newer Link Router. This one reads version {CONFIG_VERSION}."
-        ));
+        return Err(format!("The file is version {version}, made by a newer Link Router. This one reads version {CONFIG_VERSION}."));
     }
     if version < 1 {
         return Err(format!("`version = {version}` is not a valid version."));
@@ -135,12 +133,7 @@ pub fn default_config_text(browsers: &[FoundBrowser], fallback: &str) -> String 
             BrowserKind::Firefox => "firefox",
             BrowserKind::Other => "other",
         };
-        out.push_str(&format!(
-            "[browsers.{}]\nname = {}\npath = {}\nkind = \"{kind}\"\n\n",
-            b.id,
-            toml_string(&b.name),
-            toml_string(&b.path)
-        ));
+        out.push_str(&format!("[browsers.{}]\nname = {}\npath = {}\nkind = \"{kind}\"\n\n", b.id, toml_string(&b.name), toml_string(&b.path)));
     }
     out.push_str(
         "# Integrations from the built-in catalog. Run `linkrouter catalog` to see\n\
@@ -168,11 +161,7 @@ pub fn default_config_text(browsers: &[FoundBrowser], fallback: &str) -> String 
 /// Writes a TOML string, using a literal string when possible so Windows
 /// paths stay readable.
 fn toml_string(value: &str) -> String {
-    if !value.contains('\'') && !value.chars().any(char::is_control) {
-        format!("'{value}'")
-    } else {
-        toml::Value::String(value.to_owned()).to_string()
-    }
+    if !value.contains('\'') && !value.chars().any(char::is_control) { format!("'{value}'") } else { toml::Value::String(value.to_owned()).to_string() }
 }
 
 #[cfg(test)]

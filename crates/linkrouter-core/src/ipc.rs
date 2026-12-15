@@ -49,32 +49,58 @@ impl<T> Envelope<T> {
 pub enum Request {
     /// Decide what to do with a link. The caller launches the answer and
     /// then sends `Report` on the same connection.
-    Route { url: String, ctx: Context, source: Source },
+    Route {
+        url: String,
+        ctx: Context,
+        source: Source,
+    },
     /// What happened when the caller launched a routed link.
-    Report { id: u64, ok: bool, used_fallback: bool, text: String },
+    Report {
+        id: u64,
+        ok: bool,
+        used_fallback: bool,
+        text: String,
+    },
     Status,
     /// Pause until this Unix time, or resume when `None`.
-    Pause { until: Option<u64> },
+    Pause {
+        until: Option<u64>,
+    },
     /// The last routed link, to open in the fallback browser.
     LastLink,
     /// The "Open in browser instead" button of a notice.
-    Undo { token: String },
+    Undo {
+        token: String,
+    },
     /// Routing on or off. Off is what "Exit" leaves behind.
-    SetRouting { enabled: bool },
+    SetRouting {
+        enabled: bool,
+    },
     /// Turn a rule back on after the loop guard turned it off.
-    EnableRule { id: String },
+    EnableRule {
+        id: String,
+    },
     /// What the browser extension needs to decide which clicks to hold.
     BrowserState,
     /// Like `BrowserState`, answered once it differs from `generation`, or
     /// after about 25 seconds so the connection is checked.
-    WatchBrowserState { generation: u64 },
+    WatchBrowserState {
+        generation: u64,
+    },
     /// What would happen to a link, without opening it (the extension popup).
-    Explain { url: String },
+    Explain {
+        url: String,
+    },
     /// Routing history, newest first.
-    History { search: String, limit: u32 },
+    History {
+        search: String,
+        limit: u32,
+    },
     ClearHistory,
     /// "Open in browser" on a history entry, while the full link is still in memory.
-    OpenFromHistory { id: i64 },
+    OpenFromHistory {
+        id: i64,
+    },
 }
 
 /// One routed link in the history. `link` has no query values or tokens,
@@ -116,20 +142,38 @@ pub struct BrowserState {
 #[serde(tag = "reply", rename_all = "snake_case")]
 pub enum Response {
     /// Launch this decision.
-    Route { id: u64, decision: Box<Decision> },
+    Route {
+        id: u64,
+        decision: Box<Decision>,
+    },
     /// Still working, for example resolving a short link. Wait longer.
-    Working { message: String },
+    Working {
+        message: String,
+    },
     /// Do nothing, for example the second half of a double click.
-    Skip { reason: String },
+    Skip {
+        reason: String,
+    },
     /// Open this step, such as the fallback browser for the last link.
-    Launch { step: Step, text: String },
+    Launch {
+        step: Step,
+        text: String,
+    },
     Status(Box<EngineStatus>),
     BrowserState(BrowserState),
     /// The answer to `Explain`.
-    Explained { decision: Box<Decision> },
-    History { entries: Vec<HistoryEntry> },
-    Done { message: String },
-    Error { message: String },
+    Explained {
+        decision: Box<Decision>,
+    },
+    History {
+        entries: Vec<HistoryEntry>,
+    },
+    Done {
+        message: String,
+    },
+    Error {
+        message: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]

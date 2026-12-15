@@ -46,7 +46,9 @@ pub fn open_link(url: &str, ctx: Context, source: Source) -> Result<Outcome, Str
             }
             Ok(Response::Skip { reason }) => return Ok(Outcome { text: reason, engine_unavailable: false }),
             Ok(Response::Error { message }) => return open_in_browser(url, &message).map(|text| Outcome { text, engine_unavailable: true }),
-            Ok(other) => return open_in_browser(url, &format!("Unexpected answer from the engine: {other:?}")).map(|text| Outcome { text, engine_unavailable: true }),
+            Ok(other) => {
+                return open_in_browser(url, &format!("Unexpected answer from the engine: {other:?}")).map(|text| Outcome { text, engine_unavailable: true });
+            }
             Err(e) => return open_in_browser(url, &format!("The engine {e}.")).map(|text| Outcome { text, engine_unavailable: true }),
         }
     }
@@ -85,6 +87,7 @@ pub fn open_in_browser(url: &str, reason: &str) -> Result<String, String> {
 fn fallback_without_config(url: &str) -> Option<Step> {
     let found = browsers::installed();
     let b = browsers::preferred(&found)?;
-    let browser = Browser { name: b.name.clone(), path: b.path.clone(), kind: b.kind, args: if b.kind == BrowserKind::Other { vec!["{url}".into()] } else { vec![] } };
+    let browser =
+        Browser { name: b.name.clone(), path: b.path.clone(), kind: b.kind, args: if b.kind == BrowserKind::Other { vec!["{url}".into()] } else { vec![] } };
     Some(browser_step(&browser, url, None, None))
 }

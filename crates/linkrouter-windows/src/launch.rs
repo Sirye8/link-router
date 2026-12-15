@@ -51,9 +51,10 @@ fn fallback(d: &Decision, reason: &str) -> Result<Report, String> {
 /// Starts one step after checking what can be checked first.
 pub fn run_step(step: &Step) -> Result<(), String> {
     if let Some(name) = &step.only_if_running
-        && !process_running(name) {
-            return Err(format!("{name} is not running"));
-        }
+        && !process_running(name)
+    {
+        return Err(format!("{name} is not running"));
+    }
     match &step.plan {
         Plan::OpenUri { uri, scheme } => {
             if !scheme_registered(scheme) {
@@ -151,19 +152,12 @@ pub fn file_version(path: &Path) -> Option<[u16; 4]> {
     let mut ptr = null_mut();
     let mut len = 0;
     // SAFETY: on success `ptr` points into `data`, which outlives its use here.
-    if unsafe { VerQueryValueW(data.as_ptr().cast(), root.as_ptr(), &mut ptr, &mut len) } == 0
-        || (len as usize) < size_of::<VS_FIXEDFILEINFO>()
-    {
+    if unsafe { VerQueryValueW(data.as_ptr().cast(), root.as_ptr(), &mut ptr, &mut len) } == 0 || (len as usize) < size_of::<VS_FIXEDFILEINFO>() {
         return None;
     }
     // SAFETY: Windows returned a VS_FIXEDFILEINFO of at least `len` bytes.
     let info = unsafe { std::ptr::read_unaligned(ptr.cast::<VS_FIXEDFILEINFO>()) };
-    Some([
-        (info.dwFileVersionMS >> 16) as u16,
-        info.dwFileVersionMS as u16,
-        (info.dwFileVersionLS >> 16) as u16,
-        info.dwFileVersionLS as u16,
-    ])
+    Some([(info.dwFileVersionMS >> 16) as u16, info.dwFileVersionMS as u16, (info.dwFileVersionLS >> 16) as u16, info.dwFileVersionLS as u16])
 }
 
 /// Brave's file version is the Chromium major version followed by Brave's

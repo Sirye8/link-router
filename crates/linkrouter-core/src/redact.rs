@@ -14,11 +14,7 @@ pub fn redact(url: &Url, sensitive: bool) -> String {
     if sensitive || SENSITIVE_PATHS.iter().any(|p| url.path().contains(p)) {
         return format!("{}://{host}{port}/\u{2026} (private link hidden)", url.scheme());
     }
-    let mut out = if url.cannot_be_a_base() {
-        format!("{}:{}", url.scheme(), url.path())
-    } else {
-        format!("{}://{host}{port}{}", url.scheme(), url.path())
-    };
+    let mut out = if url.cannot_be_a_base() { format!("{}:{}", url.scheme(), url.path()) } else { format!("{}://{host}{port}{}", url.scheme(), url.path()) };
     let names: Vec<String> = url.query_pairs().map(|(k, _)| format!("{k}=\u{2026}")).collect();
     if !names.is_empty() {
         out.push('?');

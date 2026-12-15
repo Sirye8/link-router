@@ -37,10 +37,19 @@ struct Envelope {
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 enum In {
     /// A clicked link, or "Open in desktop application" (`menu`).
-    Route { url: String, bypass: bool, private: bool, menu: bool },
+    Route {
+        url: String,
+        bypass: bool,
+        private: bool,
+        menu: bool,
+    },
     Status {},
-    Explain { url: String },
-    Pause { choice: String },
+    Explain {
+        url: String,
+    },
+    Pause {
+        choice: String,
+    },
     Resume {},
     OpenSettings {},
 }
@@ -49,16 +58,37 @@ enum In {
 #[serde(tag = "type", rename_all = "snake_case")]
 enum Out {
     /// Sent when connecting and whenever the engine's state changes.
-    State { connected: bool, state: Option<BrowserState>, error: Option<String> },
+    State {
+        connected: bool,
+        state: Option<BrowserState>,
+        error: Option<String>,
+    },
     /// `handled`: the link was opened outside the browser, or deliberately
     /// skipped. Otherwise the extension lets the click go ahead.
-    Routed { handled: bool, text: String },
+    Routed {
+        handled: bool,
+        text: String,
+    },
     /// The engine is following a short link; wait longer.
     Working {},
-    Status { version: String, recent: Vec<String>, links_waiting: usize, config_problem: Option<String> },
-    Explained { display: String, rule: Option<String>, destination: String, opens_app: bool },
-    Done { message: String },
-    Error { message: String },
+    Status {
+        version: String,
+        recent: Vec<String>,
+        links_waiting: usize,
+        config_problem: Option<String>,
+    },
+    Explained {
+        display: String,
+        rule: Option<String>,
+        destination: String,
+        opens_app: bool,
+    },
+    Done {
+        message: String,
+    },
+    Error {
+        message: String,
+    },
 }
 
 /// A message to the extension. `req` is 0 for messages nobody asked for.
@@ -178,7 +208,9 @@ fn handle(msg: In, working: &dyn Fn()) -> Out {
     match msg {
         In::Route { url, bypass, private, menu } => route(&url, bypass, private, menu, working),
         In::Status {} => match ask(Request::Status) {
-            Ok(Response::Status(st)) => Out::Status { version: st.version, recent: st.recent, links_waiting: st.links_waiting, config_problem: st.config_problem },
+            Ok(Response::Status(st)) => {
+                Out::Status { version: st.version, recent: st.recent, links_waiting: st.links_waiting, config_problem: st.config_problem }
+            }
             Ok(other) => Out::Error { message: format!("Unexpected answer: {other:?}") },
             Err(e) => Out::Error { message: e },
         },

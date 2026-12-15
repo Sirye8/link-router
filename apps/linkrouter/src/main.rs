@@ -3,8 +3,8 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use linkrouter_core::model::Verification;
 use linkrouter_core::ipc::{Request, Response, Source};
+use linkrouter_core::model::Verification;
 use linkrouter_core::router::first_link;
 use linkrouter_core::state::{PauseChoice, describe_remaining, unix_now};
 use linkrouter_core::{Context, Decision, Outcome, Plan, Step, Tier, catalog, config};
@@ -248,9 +248,10 @@ fn describe(d: &Decision) {
             println!("Only if:  {name} is running");
         }
         if let Plan::OpenUri { scheme, .. } = &step.plan
-            && !registry::scheme_registered(scheme) {
-                println!("Note:     nothing is registered for {scheme}: links on this PC, so it will fall back");
-            }
+            && !registry::scheme_registered(scheme)
+        {
+            println!("Note:     nothing is registered for {scheme}: links on this PC, so it will fall back");
+        }
         println!("Fallback: {}", d.fallback.label);
     }
     if !d.matches.is_empty() {
@@ -290,11 +291,14 @@ fn rules() -> Result<(), String> {
     let mut last = None;
     for r in &rules {
         if last != Some(r.tier) {
-            println!("{}", match r.tier {
-                Tier::Custom => "Your rules (in your order):",
-                Tier::App => "App rules you edited (in app order):",
-                Tier::Catalog => "Built-in app rules (most specific first):",
-            });
+            println!(
+                "{}",
+                match r.tier {
+                    Tier::Custom => "Your rules (in your order):",
+                    Tier::App => "App rules you edited (in app order):",
+                    Tier::Catalog => "Built-in app rules (most specific first):",
+                }
+            );
             last = Some(r.tier);
         }
         println!("  {:>2}. {}", r.position, r.name);
@@ -314,13 +318,7 @@ fn list_catalog() -> Result<(), String> {
         let app = config.as_ref().and_then(|c| c.apps.get(&i.id));
         let app_on = app.is_some_and(|a| a.enabled);
         let installed = i.schemes.iter().all(|s| registry::scheme_registered(s));
-        println!(
-            "\n{} [{}]  {}{}",
-            i.name,
-            i.id,
-            if app_on { "on" } else { "off" },
-            if installed { "" } else { "  (not installed on this PC)" }
-        );
+        println!("\n{} [{}]  {}{}", i.name, i.id, if app_on { "on" } else { "off" }, if installed { "" } else { "  (not installed on this PC)" });
         for c in &i.categories {
             let set = app.and_then(|a| a.categories.get(&c.id));
             let on = app_on && set.and_then(|s| s.enabled).unwrap_or(c.default_enabled);
@@ -367,7 +365,11 @@ fn status() -> Result<(), String> {
     let default = register::current_default();
     println!(
         "Web links:     {}",
-        if register::is_default() { "Link Router is the default".to_owned() } else { format!("open with {} (run `linkrouter default` to change)", default.as_deref().unwrap_or("unknown")) }
+        if register::is_default() {
+            "Link Router is the default".to_owned()
+        } else {
+            format!("open with {} (run `linkrouter default` to change)", default.as_deref().unwrap_or("unknown"))
+        }
     );
     Ok(())
 }

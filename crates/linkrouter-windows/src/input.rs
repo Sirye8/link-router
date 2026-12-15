@@ -72,8 +72,8 @@ pub fn clipboard_text() -> Result<String, String> {
 
 /// Puts text on the clipboard.
 pub fn set_clipboard_text(text: &str) -> Result<(), String> {
-    use windows_sys::Win32::System::DataExchange::{EmptyClipboard, SetClipboardData};
     use windows_sys::Win32::Foundation::GlobalFree;
+    use windows_sys::Win32::System::DataExchange::{EmptyClipboard, SetClipboardData};
     use windows_sys::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc};
     let wide: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
     // SAFETY: the memory is sized for `wide`; after SetClipboardData succeeds the clipboard owns it.

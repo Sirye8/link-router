@@ -113,7 +113,17 @@ mod tests {
     use super::*;
 
     fn record(at: u64, link: &str) -> Record<'_> {
-        Record { at, link, source: "windows", rule: Some("Spotify \u{203a} Tracks"), app: Some("Spotify"), category: Some("track"), destination: "Spotify", ok: true, detail: "Sent to Spotify." }
+        Record {
+            at,
+            link,
+            source: "windows",
+            rule: Some("Spotify \u{203a} Tracks"),
+            app: Some("Spotify"),
+            category: Some("track"),
+            destination: "Spotify",
+            ok: true,
+            detail: "Sent to Spotify.",
+        }
     }
 
     #[test]

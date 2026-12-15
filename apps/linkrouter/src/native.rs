@@ -29,10 +29,7 @@ pub fn native_host_install(dir: &Path) -> Result<Option<String>, String> {
     set_string(Root::CurrentUser, HOST_KEY, None, &file.display().to_string())?;
     let ext = extension_dir(dir);
     Ok(Some(match ext {
-        Some(ext) => format!(
-            "  Brave extension: open brave://extensions, turn on Developer mode, choose \"Load unpacked\" and pick\n    {}",
-            ext.display()
-        ),
+        Some(ext) => format!("  Brave extension: open brave://extensions, turn on Developer mode, choose \"Load unpacked\" and pick\n    {}", ext.display()),
         None => "  Brave helper registered (the extension folder was not found)".into(),
     }))
 }

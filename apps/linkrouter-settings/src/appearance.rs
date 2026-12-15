@@ -32,7 +32,13 @@ pub fn load() -> Appearance {
     let Ok(text) = std::fs::read_to_string(path()) else { return Appearance::default() };
     let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { return Appearance::default() };
     let int = |k: &str, max: i64| v[k].as_i64().filter(|n| (0..=max).contains(n)).unwrap_or(0) as i32;
-    Appearance { theme: int("theme", 3), accent: int("accent", 7), hex: v["hex"].as_str().unwrap_or("").to_owned(), density: int("density", 1), animations: int("animations", 2) }
+    Appearance {
+        theme: int("theme", 3),
+        accent: int("accent", 7),
+        hex: v["hex"].as_str().unwrap_or("").to_owned(),
+        density: int("density", 1),
+        animations: int("animations", 2),
+    }
 }
 
 pub fn save(a: &Appearance) {
@@ -144,13 +150,7 @@ pub fn resolve(a: &Appearance) -> Resolved {
         2 => false,
         _ => windows_animations(),
     };
-    Resolved {
-        mode,
-        accent: Color::from_rgb_u8((accent >> 16) as u8, (accent >> 8) as u8, accent as u8),
-        warning,
-        animations,
-        high_contrast: high_contrast(),
-    }
+    Resolved { mode, accent: Color::from_rgb_u8((accent >> 16) as u8, (accent >> 8) as u8, accent as u8), warning, animations, high_contrast: high_contrast() }
 }
 
 #[cfg(test)]

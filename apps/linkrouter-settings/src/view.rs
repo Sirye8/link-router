@@ -419,7 +419,11 @@ pub fn fill_status(ui: &MainWindow) {
             }
             health.push(StatusLine { label: s("Engine"), value: s(engine), tone: if st.version == VERSION { 1 } else { 2 } });
             for id in &st.rules_off_after_loop {
-                health.push(StatusLine { label: s("Rule turned off"), value: s(format!("{id}: its links came straight back. Turn it on with linkrouter rules --enable {id}.")), tone: 2 });
+                health.push(StatusLine {
+                    label: s("Rule turned off"),
+                    value: s(format!("{id}: its links came straight back. Turn it on with linkrouter rules --enable {id}.")),
+                    tone: 2,
+                });
             }
         }
         _ => {
@@ -438,7 +442,11 @@ pub fn fill_status(ui: &MainWindow) {
     let default = register::is_default();
     health.push(StatusLine {
         label: s("Default for web links"),
-        value: s(if default { "Link Router".to_owned() } else { format!("{}. Only Brave clicks are routed.", register::current_default().map(|p| friendly_prog_id(&p)).unwrap_or_else(|| "Another app".into())) }),
+        value: s(if default {
+            "Link Router".to_owned()
+        } else {
+            format!("{}. Only Brave clicks are routed.", register::current_default().map(|p| friendly_prog_id(&p)).unwrap_or_else(|| "Another app".into()))
+        }),
         tone: if default { 1 } else { 2 },
     });
 
@@ -468,7 +476,11 @@ pub fn fill_status(ui: &MainWindow) {
     health.push(StatusLine { label: s("Brave extension"), value: ext_line.value.clone(), tone: ext_line.tone });
     let catalog = linkrouter_windows::setup::catalog();
     let updated = linkrouter_windows::setup::catalog_update_path().is_file();
-    health.push(StatusLine { label: s("Catalog"), value: s(format!("{}, {}", catalog.version, if updated { "updated, signed" } else { "built in" })), tone: 1 });
+    health.push(StatusLine {
+        label: s("Catalog"),
+        value: s(format!("{}, {}", catalog.version, if updated { "updated, signed" } else { "built in" })),
+        tone: 1,
+    });
     lines.push(ext_line);
     b.set_health(model(health));
     b.set_brave(model(lines));
@@ -534,7 +546,11 @@ pub fn fill_history(ui: &MainWindow, search: &str) {
                     }
                 })
                 .collect();
-            b.set_history_note(s(if items.is_empty() { String::new() } else { format!("{} {}. Links keep no query values or tokens.", items.len(), if items.len() == 1 { "link" } else { "links" }) }));
+            b.set_history_note(s(if items.is_empty() {
+                String::new()
+            } else {
+                format!("{} {}. Links keep no query values or tokens.", items.len(), if items.len() == 1 { "link" } else { "links" })
+            }));
             b.set_history(model(items));
         }
         Ok(Response::Error { message }) => b.set_history_note(s(message)),
@@ -553,7 +569,12 @@ pub fn fill_other_apps(ui: &MainWindow, rescan: bool) {
             d
         }
     };
-    let items: Vec<SchemeItem> = found.schemes.iter().filter(|x| !x.system && x.integration.is_none()).map(|x| SchemeItem { scheme: s(x.scheme.clone()), app: s(x.app.clone()) }).collect();
+    let items: Vec<SchemeItem> = found
+        .schemes
+        .iter()
+        .filter(|x| !x.system && x.integration.is_none())
+        .map(|x| SchemeItem { scheme: s(x.scheme.clone()), app: s(x.app.clone()) })
+        .collect();
     b.set_other_apps(model(items));
 }
 

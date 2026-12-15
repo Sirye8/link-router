@@ -43,10 +43,7 @@ impl Resolver {
         }
         let mut extracts = Vec::new();
         for e in &spec.extracts {
-            let re = RegexBuilder::new(&e.regex)
-                .size_limit(1 << 20)
-                .build()
-                .map_err(|err| format!("resolver {}: {err}", spec.id))?;
+            let re = RegexBuilder::new(&e.regex).size_limit(1 << 20).build().map_err(|err| format!("resolver {}: {err}", spec.id))?;
             let names: Vec<&str> = re.capture_names().flatten().collect();
             let mut rest = e.url.as_str();
             while let Some(start) = rest.find('{') {
@@ -220,12 +217,28 @@ mod tests {
     fn jam_is_preferred_over_content_on_the_same_page() {
         let r = spotify();
         let page = "open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC ... open.spotify.com/socialsession/AbCdEfGhIjKlMnOpQrStUv";
-        assert_eq!(r.step(&url("https://spotify.link/a"), None, Some(page)), Next::Found("https://open.spotify.com/socialsession/AbCdEfGhIjKlMnOpQrStUv".into()));
+        assert_eq!(
+            r.step(&url("https://spotify.link/a"), None, Some(page)),
+            Next::Found("https://open.spotify.com/socialsession/AbCdEfGhIjKlMnOpQrStUv".into())
+        );
     }
 
     #[test]
     fn private_and_special_addresses_are_not_public() {
-        for ip in ["127.0.0.1", "10.1.2.3", "192.168.1.1", "172.16.0.1", "169.254.1.1", "100.64.0.1", "0.0.0.0", "::1", "fe80::1", "fd00::1", "::ffff:127.0.0.1", "224.0.0.1"] {
+        for ip in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "192.168.1.1",
+            "172.16.0.1",
+            "169.254.1.1",
+            "100.64.0.1",
+            "0.0.0.0",
+            "::1",
+            "fe80::1",
+            "fd00::1",
+            "::ffff:127.0.0.1",
+            "224.0.0.1",
+        ] {
             assert!(!is_public_ip(ip.parse().unwrap()), "{ip}");
         }
         for ip in ["35.186.224.25", "151.101.1.1", "2600:1901::1"] {

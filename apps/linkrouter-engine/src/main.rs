@@ -60,11 +60,7 @@ fn run(log: Log, restarted: bool) -> Result<(), String> {
         state.restarts.clear();
         let _ = state.save(&config_dir);
     }
-    log.write(&format!(
-        "Started (version {VERSION}{}). Configuration: {}",
-        if restarted { ", restarted after it stopped" } else { "" },
-        config_path.display()
-    ));
+    log.write(&format!("Started (version {VERSION}{}). Configuration: {}", if restarted { ", restarted after it stopped" } else { "" }, config_path.display()));
     let service = Arc::new(Service::new(config_path.clone(), config_dir.clone(), state, log));
     service.reload();
 

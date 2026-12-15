@@ -166,38 +166,54 @@ open = { program = 'C:\Apps\tool.exe', args = ["{path}"] }
 
 #[test]
 fn unsafe_targets_are_refused() {
-    assert!(problems(r#"
+    assert!(
+        problems(
+            r#"
 [[rule]]
 name = "Script"
 match = { hosts = ["a.com"] }
 open = { program = 'C:\x\run.bat' }
-"#)
-    .contains(".exe"));
-    assert!(problems(r#"
+"#
+        )
+        .contains(".exe")
+    );
+    assert!(
+        problems(
+            r#"
 [[rule]]
 name = "Relative"
 match = { hosts = ["a.com"] }
 open = { program = 'app.exe' }
-"#)
-    .contains("full path"));
+"#
+        )
+        .contains("full path")
+    );
     for scheme in ["https://evil.com/{path}", "file:///C:/x", "javascript:alert(1)"] {
         let text = format!("[[rule]]\nname = \"Web uri\"\nmatch = {{ hosts = [\"a.com\"] }}\nopen = {{ uri = \"{scheme}\" }}\n");
         assert!(problems(&text).contains("cannot be used"), "{scheme}");
     }
-    assert!(problems(r#"
+    assert!(
+        problems(
+            r#"
 [[rule]]
 name = "Scheme from a variable"
 match = { hosts = ["a.com"] }
 open = { uri = "{seg1}:x" }
-"#)
-    .contains("scheme written out"));
-    assert!(problems(r#"
+"#
+        )
+        .contains("scheme written out")
+    );
+    assert!(
+        problems(
+            r#"
 [[rule]]
 name = "Two targets"
 match = { hosts = ["a.com"] }
 open = { uri = "x:y", ignore = true }
-"#)
-    .contains("exactly one"));
+"#
+        )
+        .contains("exactly one")
+    );
 }
 
 #[test]

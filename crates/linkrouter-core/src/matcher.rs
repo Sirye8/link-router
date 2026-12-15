@@ -51,17 +51,13 @@ pub fn normalize_host(host: &str) -> Result<String, String> {
         return Err("a host name is empty".into());
     }
     if host.contains('*') {
-        return Err(format!(
-            "\"{host}\" contains *. Use `domains` to match a domain and all its subdomains"
-        ));
+        return Err(format!("\"{host}\" contains *. Use `domains` to match a domain and all its subdomains"));
     }
     if host.contains(['/', ':', '?', '#', '@']) {
         return Err(format!("\"{host}\" is not a host name. Write only the name, such as example.com"));
     }
     let url = Url::parse(&format!("http://{host}/")).map_err(|e| format!("\"{host}\": {e}"))?;
-    url.host_str()
-        .map(str::to_owned)
-        .ok_or_else(|| format!("\"{host}\" is not a host name"))
+    url.host_str().map(str::to_owned).ok_or_else(|| format!("\"{host}\" is not a host name"))
 }
 
 fn build_regex(pattern: &str, field: &str) -> Result<Regex, String> {
@@ -101,24 +97,15 @@ impl CompiledMatch {
                 .iter()
                 .map(|s| {
                     let s = s.trim().trim_end_matches(':').to_ascii_lowercase();
-                    let valid = s.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
-                        && s.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c));
+                    let valid = s.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) && s.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c));
                     if valid { Ok(s) } else { Err(format!("\"{s}\" is not a valid URL scheme")) }
                 })
                 .collect::<Result<_, _>>()?
         };
         let hosts = m.hosts.iter().map(|h| normalize_host(h)).collect::<Result<_, _>>()?;
-        let domains = m
-            .domains
-            .iter()
-            .map(|d| normalize_host(d.trim().trim_start_matches("*.").trim_start_matches('.')))
-            .collect::<Result<_, _>>()?;
+        let domains = m.domains.iter().map(|d| normalize_host(d.trim().trim_start_matches("*.").trim_start_matches('.'))).collect::<Result<_, _>>()?;
         let url = match &m.url {
-            Some(u) => Some(
-                Url::parse(u.trim())
-                    .map_err(|e| format!("`url` \"{u}\" is not a valid URL: {e}"))?
-                    .to_string(),
-            ),
+            Some(u) => Some(Url::parse(u.trim()).map_err(|e| format!("`url` \"{u}\" is not a valid URL: {e}"))?.to_string()),
             None => None,
         };
         for p in &m.path {
@@ -228,38 +215,37 @@ impl CompiledMatch {
         if !self.hosts.is_empty() || !self.domains.is_empty() {
             let Some(host) = url.host_str() else { return false };
             let exact = self.hosts.iter().any(|h| h == host);
-            let domain = self.domains.iter().any(|d| {
-                host == d || (host.len() > d.len() && host.ends_with(d.as_str()) && host[..host.len() - d.len()].ends_with('.'))
-            });
+            let domain =
+                self.domains.iter().any(|d| host == d || (host.len() > d.len() && host.ends_with(d.as_str()) && host[..host.len() - d.len()].ends_with('.')));
             if !exact && !domain {
                 return false;
             }
         }
         if let Some(u) = &self.url
-            && url.as_str() != u {
-                return false;
-            }
+            && url.as_str() != u
+        {
+            return false;
+        }
         if let Some(prefix) = &self.url_prefix
-            && !url.as_str().starts_with(prefix.as_str()) {
-                return false;
-            }
+            && !url.as_str().starts_with(prefix.as_str())
+        {
+            return false;
+        }
         if !self.path.is_empty() && !self.path.iter().any(|p| glob(p, url.path())) {
             return false;
         }
         if !self.query.is_empty() {
             let pairs: Vec<(String, String)> = url.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
-            let all = self
-                .query
-                .iter()
-                .all(|(name, pattern)| pairs.iter().any(|(k, v)| k == name && glob(pattern, v)));
+            let all = self.query.iter().all(|(name, pattern)| pairs.iter().any(|(k, v)| k == name && glob(pattern, v)));
             if !all {
                 return false;
             }
         }
         if let Some(pattern) = &self.fragment
-            && !glob(pattern, url.fragment().unwrap_or("")) {
-                return false;
-            }
+            && !glob(pattern, url.fragment().unwrap_or(""))
+        {
+            return false;
+        }
         let mut found = Captures::new();
         if let Some(re) = &self.path_regex {
             let Some(c) = re.captures(url.path()) else { return false };

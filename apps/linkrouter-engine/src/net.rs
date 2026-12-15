@@ -55,10 +55,7 @@ pub fn resolve(resolver: &Resolver, start: &Url) -> Result<String, String> {
         let agent = Agent::with_parts(config, DefaultConnector::new(), PublicOnly::default());
         let mut response = agent.get(current.as_str()).call().map_err(|e| describe(&e))?;
         let status = response.status().as_u16();
-        let location = (300..400)
-            .contains(&status)
-            .then(|| response.headers().get("location").and_then(|v| v.to_str().ok()).map(str::to_owned))
-            .flatten();
+        let location = (300..400).contains(&status).then(|| response.headers().get("location").and_then(|v| v.to_str().ok()).map(str::to_owned)).flatten();
         let body = if location.is_none() && status == 200 {
             let kind = response.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
             if !kind.starts_with("text/") && !kind.contains("html") {

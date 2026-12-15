@@ -106,9 +106,10 @@ pub fn check(catalog: &Catalog) -> Problems {
     for integration in &catalog.integrations {
         for cat in &integration.categories {
             if let Some(r) = &cat.resolve
-                && !resolver_ids.contains(r.as_str()) {
-                    p.errors.push(format!("{} \u{203a} {}: there is no resolver \"{r}\"", integration.name, cat.id));
-                }
+                && !resolver_ids.contains(r.as_str())
+            {
+                p.errors.push(format!("{} \u{203a} {}: there is no resolver \"{r}\"", integration.name, cat.id));
+            }
         }
     }
     for host in &catalog.tracking.never_clean {
@@ -127,15 +128,20 @@ pub fn check(catalog: &Catalog) -> Problems {
 fn run_tests(catalog: &Catalog, p: &mut Problems) {
     for integration in &catalog.integrations {
         let mut apps = BTreeMap::new();
-        let categories = integration
-            .categories
-            .iter()
-            .map(|c| (c.id.clone(), CategorySettings { enabled: Some(true), ..CategorySettings::default() }))
-            .collect();
+        let categories =
+            integration.categories.iter().map(|c| (c.id.clone(), CategorySettings { enabled: Some(true), ..CategorySettings::default() })).collect();
         apps.insert(integration.id.clone(), AppSettings { enabled: true, categories });
         let mut browsers = BTreeMap::new();
         browsers.insert("test".to_owned(), Browser { name: "Test".into(), path: r"C:\test\browser.exe".into(), kind: BrowserKind::Chromium, args: vec![] });
-        let config = Config { version: crate::config::CONFIG_VERSION, fallback_browser: "test".into(), browsers, app_order: vec![], apps, rules: vec![], settings: Default::default() };
+        let config = Config {
+            version: crate::config::CONFIG_VERSION,
+            fallback_browser: "test".into(),
+            browsers,
+            app_order: vec![],
+            apps,
+            rules: vec![],
+            settings: Default::default(),
+        };
         let router = match Router::new(&config, catalog) {
             Ok(r) => r,
             Err(e) => {
