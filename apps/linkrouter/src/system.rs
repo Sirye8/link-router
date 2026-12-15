@@ -141,7 +141,14 @@ pub fn uninstall(remove_settings: bool) -> Result<(), String> {
     if running_from_there {
         // A program cannot delete itself; remove the folder once this one has exited.
         let script = format!("ping 127.0.0.1 -n 3 > nul & rmdir /s /q \"{}\"", dir.display());
-        std::process::Command::new("cmd.exe").args(["/d", "/c", &script]).spawn().map_err(|e| e.to_string())?;
+        // raw_arg: cmd.exe does not understand the \" escaping `arg` would add.
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("cmd.exe")
+            .raw_arg(format!("/d /c \"{script}\""))
+            .current_dir(std::env::temp_dir())
+            .creation_flags(0x0800_0000)
+            .spawn()
+            .map_err(|e| e.to_string())?;
     } else if dir.is_dir() {
         std::fs::remove_dir_all(&dir).map_err(|e| format!("Cannot remove {}: {e}", dir.display()))?;
     }
