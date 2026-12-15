@@ -1,4 +1,5 @@
-# Builds the release zip, its SHA-256 file and its signature in dist\.
+# Builds the release files in dist\: the setup file, the zip of the programs and
+# the Brave extension, each with a SHA-256 file and a signature.
 #
 #   powershell -File tools\package.ps1
 #
@@ -13,7 +14,8 @@ $version = (Select-String -Path Cargo.toml -Pattern '^version = "(\d+)\.(\d+)\.\
 $short = "$($version.Groups[1].Value).$($version.Groups[2].Value)"
 $name = "LinkRouter-$short"
 
-cargo build --release --workspace
+$env:LINKROUTER_SETUP_ZIP = $null
+cargo build --release --workspace --locked
 if ($LASTEXITCODE -ne 0) { throw 'The build failed.' }
 
 $dist = Join-Path $root 'dist'
@@ -36,12 +38,24 @@ if (Test-Path $zip) { Remove-Item -Force $zip }
 Compress-Archive -Path $stage -DestinationPath $zip
 Remove-Item -Recurse -Force $stage
 
-$hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
-$leaf = Split-Path -Leaf $zip
-[IO.File]::WriteAllText("$zip.sha256", "$hash  $leaf`n")
+# The setup file carries the zip, so it installs exactly the same files.
+$env:LINKROUTER_SETUP_ZIP = $zip
+cargo build --release --locked -p linkrouter-setup
+if ($LASTEXITCODE -ne 0) { throw 'The setup build failed.' }
+$env:LINKROUTER_SETUP_ZIP = $null
+$setup = Join-Path $dist "$name-setup.exe"
+Copy-Item target\release\linkrouter-setup.exe $setup -Force
 
-& target\release\linkrouter-sign.exe sign $zip
-if ($LASTEXITCODE -ne 0) { throw 'Signing failed. Is the signing key in place?' }
+# The extension on its own, for loading it in Brave without installing anything else.
+$extension = Join-Path $dist "$name-brave-extension.zip"
+if (Test-Path $extension) { Remove-Item -Force $extension }
+Compress-Archive -Path extension\* -DestinationPath $extension
 
-Write-Host "Built $leaf"
-Write-Host "SHA-256 $hash"
+foreach ($file in $setup, $zip, $extension) {
+    $hash = (Get-FileHash -Algorithm SHA256 $file).Hash.ToLower()
+    $leaf = Split-Path -Leaf $file
+    [IO.File]::WriteAllText("$file.sha256", "$hash  $leaf`n")
+    & target\release\linkrouter-sign.exe sign $file
+    if ($LASTEXITCODE -ne 0) { throw 'Signing failed. Is the signing key in place?' }
+    '{0,8:N0} KB  {1}' -f ((Get-Item $file).Length / 1KB), $leaf
+}
