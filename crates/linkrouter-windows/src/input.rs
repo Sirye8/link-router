@@ -70,6 +70,35 @@ pub fn clipboard_text() -> Result<String, String> {
     }
 }
 
+/// Puts text on the clipboard.
+pub fn set_clipboard_text(text: &str) -> Result<(), String> {
+    use windows_sys::Win32::System::DataExchange::{EmptyClipboard, SetClipboardData};
+    use windows_sys::Win32::Foundation::GlobalFree;
+    use windows_sys::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc};
+    let wide: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
+    // SAFETY: the memory is sized for `wide`; after SetClipboardData succeeds the clipboard owns it.
+    unsafe {
+        if OpenClipboard(null_mut()) == 0 {
+            return Err("clipboard is in use".into());
+        }
+        EmptyClipboard();
+        let mem = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2);
+        if mem.is_null() {
+            CloseClipboard();
+            return Err("out of memory".into());
+        }
+        let p = GlobalLock(mem) as *mut u16;
+        std::ptr::copy_nonoverlapping(wide.as_ptr(), p, wide.len());
+        GlobalUnlock(mem);
+        let ok = !SetClipboardData(CF_UNICODETEXT, mem).is_null();
+        if !ok {
+            GlobalFree(mem);
+        }
+        CloseClipboard();
+        if ok { Ok(()) } else { Err("could not set the clipboard".into()) }
+    }
+}
+
 /// True when a full-screen game, presentation or "busy" app is in front.
 pub fn full_screen_in_front() -> bool {
     let mut state = 0;

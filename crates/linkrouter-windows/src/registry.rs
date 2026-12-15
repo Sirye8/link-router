@@ -4,7 +4,7 @@ use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::{ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS};
 use windows_sys::Win32::System::Registry::{
-    HKEY, HKEY_CLASSES_ROOT, KEY_READ, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RRF_RT_REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteKeyValueW, RegDeleteTreeW,
+    HKEY, HKEY_CLASSES_ROOT, KEY_READ, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteKeyValueW, RegDeleteTreeW,
     RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
 };
 
@@ -67,6 +67,16 @@ impl Key {
                 _ => return None,
             }
         }
+    }
+
+    /// A DWORD value.
+    pub fn dword(&self, name: &str) -> Option<u32> {
+        let name = wide(name).ok()?;
+        let mut value: u32 = 0;
+        let mut bytes = 4u32;
+        // SAFETY: `value` holds 4 bytes, as `bytes` says.
+        let status = unsafe { RegGetValueW(self.0, null(), name.as_ptr(), RRF_RT_REG_DWORD, null_mut(), (&mut value as *mut u32).cast(), &mut bytes) };
+        (status == 0).then_some(value)
     }
 
     /// Names of the key's subkeys.

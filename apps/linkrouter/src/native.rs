@@ -3,13 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
-use linkrouter_windows::registry::{Key, Root, delete_tree, set_string};
+use linkrouter_windows::brave::{EXTENSION_ID, HOST_KEY, HOST_NAME, extension_profiles, host_manifest};
+use linkrouter_windows::registry::{Root, delete_tree, set_string};
 use linkrouter_windows::{browsers, paths};
-
-pub const HOST_NAME: &str = "com.linkrouter.host";
-pub const EXTENSION_ID: &str = "cldobngabhgdckkngbohlknaeihlblag";
-/// Brave reads Chrome's key; it has none of its own.
-const HOST_KEY: &str = r"Software\Google\Chrome\NativeMessagingHosts\com.linkrouter.host";
 
 fn manifest(host: &Path) -> String {
     serde_json::json!({
@@ -57,35 +53,17 @@ pub fn extension_dir(dir: &Path) -> Option<PathBuf> {
     source.join("manifest.json").is_file().then(|| clean.unwrap_or(source))
 }
 
-/// Whether the extension is loaded in a Brave profile.
-fn extension_loaded() -> Option<Vec<String>> {
-    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from)?.join(r"BraveSoftware\Brave-Browser\User Data");
-    let mut found = Vec::new();
-    for entry in std::fs::read_dir(&base).ok()?.flatten() {
-        let profile = entry.file_name().to_string_lossy().into_owned();
-        for file in ["Secure Preferences", "Preferences"] {
-            let Ok(text) = std::fs::read_to_string(entry.path().join(file)) else { continue };
-            let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else { continue };
-            if json["extensions"]["settings"].get(EXTENSION_ID).is_some() {
-                found.push(profile.clone());
-                break;
-            }
-        }
-    }
-    Some(found)
-}
-
 pub fn native_host_doctor(report: &mut dyn FnMut(bool, &str, &str)) {
-    match Key::open(Root::CurrentUser, HOST_KEY).and_then(|k| k.string(None, None)) {
-        Some(file) if Path::new(&file).is_file() => report(true, "Brave helper", &file),
-        Some(file) => report(false, "Brave helper", &format!("{file} is missing; run `linkrouter install`")),
+    match host_manifest() {
+        Some(file) if file.is_file() => report(true, "Brave helper", &file.display().to_string()),
+        Some(file) => report(false, "Brave helper", &format!("{} is missing; run `linkrouter install`", file.display())),
         None => report(false, "Brave helper", "not registered; run `linkrouter install`"),
     }
     if browsers::installed().iter().all(|b| b.id != "brave") {
         return;
     }
-    match extension_loaded() {
-        Some(p) if !p.is_empty() => report(true, "Brave extension", &format!("loaded in {}", p.join(", "))),
+    match extension_profiles() {
+        p if !p.is_empty() => report(true, "Brave extension", &format!("loaded in {}", p.join(", "))),
         _ => report(
             false,
             "Brave extension",

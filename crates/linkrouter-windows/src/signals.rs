@@ -17,6 +17,12 @@ use crate::wide::wide;
 pub const ENGINE_MUTEX: &str = r"Local\LinkRouter.Engine.Running";
 /// Set to ask the engine to exit.
 pub const ENGINE_QUIT: &str = r"Local\LinkRouter.Engine.Quit";
+/// Held while the Settings window is open.
+pub const SETTINGS_MUTEX: &str = r"Local\LinkRouter.Settings.Running";
+/// Set to bring the open Settings window to the front.
+pub const SETTINGS_SHOW: &str = r"Local\LinkRouter.Settings.Show";
+/// Set to close the Settings window, before an update replaces its program.
+pub const SETTINGS_QUIT: &str = r"Local\LinkRouter.Settings.Quit";
 
 struct Handle(HANDLE);
 

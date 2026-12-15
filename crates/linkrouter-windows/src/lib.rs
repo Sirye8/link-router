@@ -3,6 +3,7 @@
 
 #![cfg(windows)]
 
+pub mod brave;
 pub mod browsers;
 pub mod client;
 pub mod discovery;
