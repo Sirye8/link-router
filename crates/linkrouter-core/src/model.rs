@@ -203,6 +203,8 @@ pub struct Settings {
     pub open_copied_link_shortcut: String,
     /// What happens to links while a full-screen game or presentation is in front.
     pub game_mode: GameMode,
+    /// Route links clicked in Brave's private windows too. Off by default.
+    pub brave_private_windows: bool,
     /// Extra programs treated as full-screen games, by file name.
     pub game_programs: Vec<String>,
     /// Remove tracking parameters such as utm_source from routed links.
@@ -227,6 +229,7 @@ impl Default for Settings {
             open_copied_link_shortcut: "Ctrl+Alt+L".into(),
             game_mode: GameMode::Hold,
             game_programs: Vec::new(),
+            brave_private_windows: false,
             tracking_cleanup: false,
             never_clean: Vec::new(),
             history: "full".into(),

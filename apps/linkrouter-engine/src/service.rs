@@ -6,11 +6,11 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use linkrouter_core::guard::{Guard, Verdict};
-use linkrouter_core::ipc::{EngineStatus, Request, Response, Source, VERSION};
+use linkrouter_core::ipc::{BrowserState, EngineStatus, Request, Response, Source, VERSION};
 use linkrouter_core::model::{Catalog, Config, GameMode, Notices};
 use linkrouter_core::resolve::Resolver;
 use linkrouter_core::router::parse_link;
@@ -49,6 +49,11 @@ pub struct Loaded {
 /// The most links kept during one game; later ones are not kept.
 const MAX_HELD: usize = 20;
 
+/// How long a `WatchBrowserState` waits before answering anyway.
+const WATCH_LIMIT: Duration = Duration::from_secs(25);
+/// How many recent links the status keeps.
+const RECENT: usize = 8;
+
 struct Pending {
     url: String,
     display: String,
@@ -66,6 +71,7 @@ pub struct Held {
 }
 
 struct Inner {
+    recent: std::collections::VecDeque<String>,
     held: Vec<Held>,
     loaded: Option<Arc<Loaded>>,
     config_problem: Option<String>,
@@ -87,6 +93,8 @@ pub struct Service {
     config_path: PathBuf,
     config_dir: PathBuf,
     ui: Mutex<Option<UiSink>>,
+    generation: Mutex<u64>,
+    generation_changed: Condvar,
 }
 
 impl Service {
@@ -94,6 +102,7 @@ impl Service {
         Self {
             inner: Mutex::new(Inner {
                 held: Vec::new(),
+                recent: Default::default(),
                 loaded: None,
                 config_problem: None,
                 state,
@@ -110,6 +119,8 @@ impl Service {
             config_path,
             config_dir,
             ui: Mutex::new(None),
+            generation: Mutex::new(1),
+            generation_changed: Condvar::new(),
         }
     }
 
@@ -130,7 +141,40 @@ impl Service {
     }
 
     pub fn refresh_ui(&self) {
+        self.changed();
+    }
+
+    /// Something the extension or the tray shows may have changed.
+    fn changed(&self) {
+        {
+            let mut g = self.generation.lock().unwrap_or_else(|e| e.into_inner());
+            *g += 1;
+        }
+        self.generation_changed.notify_all();
         self.ui(UiEvent::Refresh);
+    }
+
+    pub fn browser_state(&self) -> BrowserState {
+        let generation = *self.generation.lock().unwrap_or_else(|e| e.into_inner());
+        let inner = self.lock();
+        let now = unix_now();
+        let loaded = inner.loaded.clone();
+        let paused_until = inner.state.pause_until.filter(|&t| t > now);
+        BrowserState {
+            generation,
+            routing_on: loaded.is_some() && !inner.state.routing_off && paused_until.is_none(),
+            paused_until,
+            bypass_key: loaded.as_ref().map_or_else(|| "alt".into(), |l| l.config.settings.bypass_key.clone()),
+            sites: loaded.as_ref().map_or(Some(Vec::new()), |l| l.router.candidate_sites()),
+            private_windows: loaded.as_ref().is_some_and(|l| l.config.settings.brave_private_windows),
+        }
+    }
+
+    fn watch_browser_state(&self, seen: u64) -> BrowserState {
+        let g = self.generation.lock().unwrap_or_else(|e| e.into_inner());
+        // Release the lock before browser_state() takes it again.
+        drop(self.generation_changed.wait_timeout_while(g, WATCH_LIMIT, |g| *g == seen));
+        self.browser_state()
     }
 
     pub fn has_held(&self) -> bool {
@@ -189,7 +233,7 @@ impl Service {
                 inner.config_problem = Some(e);
             }
         }
-        self.ui(UiEvent::Refresh);
+        self.changed();
     }
 
     pub fn status(&self) -> EngineStatus {
@@ -205,6 +249,7 @@ impl Service {
             rules_off_after_loop: inner.state.rules_off_after_loop.clone(),
             has_last_link: inner.last_link.is_some(),
             links_waiting: inner.held.len(),
+            recent: inner.recent.iter().cloned().collect(),
         }
     }
 
@@ -233,7 +278,7 @@ impl Service {
                     Some(_) => "Paused.",
                     None => "Resumed.",
                 });
-                self.ui(UiEvent::Refresh);
+                self.changed();
                 reply(Response::Done { message: if until.is_some() { "Paused.".into() } else { "Routing resumed.".into() } });
             }
             Request::SetRouting { enabled } => {
@@ -245,7 +290,7 @@ impl Service {
                 }
                 self.save_state(&inner);
                 drop(inner);
-                self.ui(UiEvent::Refresh);
+                self.changed();
                 reply(Response::Done { message: if enabled { "Routing is on.".into() } else { "Routing is off.".into() } });
             }
             Request::EnableRule { id } => {
@@ -260,6 +305,15 @@ impl Service {
                 }
                 reply(if changed { Response::Done { message: format!("Rule {id} is on again.") } } else { Response::Error { message: format!("Rule {id} was not turned off.") } });
             }
+            Request::BrowserState => reply(Response::BrowserState(self.browser_state())),
+            Request::WatchBrowserState { generation } => reply(Response::BrowserState(self.watch_browser_state(generation))),
+            Request::Explain { url } => reply(match self.loaded() {
+                Some(l) => match l.router.route(&url, Context { private: true, ..Context::default() }) {
+                    Ok(d) => Response::Explained { decision: Box::new(d) },
+                    Err(e) => Response::Error { message: e },
+                },
+                None => Response::Error { message: "The configuration is not loaded.".into() },
+            }),
             Request::LastLink => {
                 let link = self.lock().last_link.clone();
                 reply(match link {
@@ -333,7 +387,7 @@ impl Service {
             }
             let n = inner.held.len();
             drop(inner);
-            self.ui(UiEvent::Refresh);
+            self.changed();
             return Response::Skip { reason: format!("Kept until the game or presentation ends ({n} waiting).") };
         }
 
@@ -446,7 +500,11 @@ impl Service {
     fn report(&self, id: u64, ok: bool, used_fallback: bool, text: &str) {
         let Some(p) = self.lock().pending.remove(&id) else { return };
         if !p.private {
-            self.log.write(&format!("{} \u{2192} {}", p.display, text));
+            let line = format!("{} \u{2192} {}", p.display, text);
+            self.log.write(&line);
+            let mut inner = self.lock();
+            inner.recent.push_front(line);
+            inner.recent.truncate(RECENT);
         }
         let Some(app) = p.app.filter(|_| ok && !used_fallback && !p.private) else { return };
         let Some(loaded) = self.loaded() else { return };

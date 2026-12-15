@@ -63,6 +63,30 @@ pub enum Request {
     SetRouting { enabled: bool },
     /// Turn a rule back on after the loop guard turned it off.
     EnableRule { id: String },
+    /// What the browser extension needs to decide which clicks to hold.
+    BrowserState,
+    /// Like `BrowserState`, answered once it differs from `generation`, or
+    /// after about 25 seconds so the connection is checked.
+    WatchBrowserState { generation: u64 },
+    /// What would happen to a link, without opening it (the extension popup).
+    Explain { url: String },
+}
+
+/// What the extension holds. No paths, arguments or rules.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct BrowserState {
+    /// Changes whenever anything below may have changed.
+    pub generation: u64,
+    /// Routing is on, not paused, and the configuration is loaded.
+    pub routing_on: bool,
+    pub paused_until: Option<u64>,
+    /// `alt` or `off`.
+    pub bypass_key: String,
+    /// Sites whose clicks are held: `host` or `*.domain`. `None` means every
+    /// site, because some rule is not limited to particular sites.
+    pub sites: Option<Vec<String>>,
+    /// Route links clicked in private windows too.
+    pub private_windows: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -77,6 +101,9 @@ pub enum Response {
     /// Open this step, such as the fallback browser for the last link.
     Launch { step: Step, text: String },
     Status(Box<EngineStatus>),
+    BrowserState(BrowserState),
+    /// The answer to `Explain`.
+    Explained { decision: Box<Decision> },
     Done { message: String },
     Error { message: String },
 }
@@ -92,6 +119,9 @@ pub struct EngineStatus {
     pub rules_off_after_loop: Vec<String>,
     pub has_last_link: bool,
     pub links_waiting: usize,
+    /// The latest routed links, newest first, without private ones.
+    #[serde(default)]
+    pub recent: Vec<String>,
 }
 
 pub fn write_message<W: Write, T: Serialize>(w: &mut W, value: &T) -> Result<(), String> {
