@@ -71,29 +71,35 @@ pages.
 
 ## Install
 
-Link Router runs on Windows 10 and 11.
+Link Router runs on Windows 10 and 11 and needs no administrator rights.
 
-1. Download `LinkRouter-<version>-windows-x64.zip` from the
+1. Download `LinkRouter-<version>-setup.exe` from the
    [latest release](https://github.com/Sirye8/link-router/releases/latest) and
-   unzip it anywhere.
-2. In that folder, run:
-
-   ```powershell
-   .\linkrouter.exe install
-   ```
-
-   This copies Link Router to `%LOCALAPPDATA%\Programs\LinkRouter`, adds it to
-   the Start menu, starts it with Windows (leave that out with `--no-startup`)
-   and starts it now. No administrator rights are needed.
-3. Windows only lets you change the default browser yourself. Open
-   **Settings › Apps › Default apps › Link Router** and set it for HTTP and
-   HTTPS, or run `linkrouter default` to go straight there.
+   run it. Windows may warn that it doesn't know the program, because it isn't
+   code-signed: choose **More info**, then **Run anyway**.
+2. Setup puts Link Router in `%LOCALAPPDATA%\Programs\LinkRouter`, adds it to
+   the Start menu, starts it with Windows and starts it now. At the end it
+   offers to open **Default apps**.
+3. Windows only lets you pick the default browser yourself. On that page, set
+   Link Router for HTTP and HTTPS. `linkrouter default` opens it again later.
 4. Using Brave? Open **Settings › Browser** in Link Router and follow the three
-   steps to load the extension.
+   steps to load the extension. Setup already put it in the program folder.
 
-To update, run `linkrouter update`. It installs a new release only if its
-signature matches. To remove everything, run `linkrouter uninstall`; your
-settings stay unless you add `--remove-settings`.
+**Release files**
+
+| File | What it's for |
+| --- | --- |
+| `LinkRouter-<version>-setup.exe` | Installs everything, the Brave extension included |
+| `LinkRouter-<version>-windows-x64.zip` | The same programs to unzip yourself; run `.\linkrouter.exe install` in that folder (`--no-startup` to skip starting with Windows) |
+| `LinkRouter-<version>-brave-extension.zip` | Only the Brave extension, for loading it with **Load unpacked** |
+
+Each file has a `.sha256` checksum and a `.sig` signature next to it.
+
+**Updating:** run `linkrouter update`, or run the new setup file. Your rules
+and settings stay. `update` installs a release only if its signature matches.
+
+**Removing it:** use Windows' list of installed apps, or run
+`linkrouter uninstall`. Your settings stay unless you add `--remove-settings`.
 
 ## Usage
 
