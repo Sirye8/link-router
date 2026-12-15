@@ -1,0 +1,258 @@
+//! The configuration and catalog formats, as read from TOML.
+//!
+//! These types only describe what is written in the files. `router` checks
+//! them and turns them into the form used for routing.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+/// Conditions a link must meet. Every field that is set must match (AND).
+/// `any` adds alternatives (OR) and `exclude` adds exceptions (NOT).
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Match {
+    /// URL schemes. Empty means `http` and `https`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub schemes: Vec<String>,
+    /// Exact host names, such as `open.spotify.com`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hosts: Vec<String>,
+    /// Domains, matching the domain itself and every subdomain.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub domains: Vec<String>,
+    /// One exact URL.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// The URL must start with this text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url_prefix: Option<String>,
+    /// A regular expression over the whole URL. Its groups can be used in templates.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url_regex: Option<String>,
+    /// Path patterns with `*` and `?`. Any one of them may match.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<String>,
+    /// A regular expression over the path. Its groups can be used in templates.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path_regex: Option<String>,
+    /// Query parameters: name to a value pattern. `*` means "present".
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub query: BTreeMap<String, String>,
+    /// A pattern for the part after `#`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fragment: Option<String>,
+    /// At least one of these must match as well.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub any: Vec<Match>,
+    /// None of these may match.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub exclude: Vec<Match>,
+}
+
+/// Where a link goes. Exactly one of `uri`, `program`, `browser`, `ask` and
+/// `ignore` must be set.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Target {
+    /// An application address such as `spotify:track:{id}`, opened through Windows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uri: Option<String>,
+    /// Full path to an `.exe` file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
+    /// Arguments for `program`, one template per argument.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub args: Vec<String>,
+    /// Working folder for `program`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+    /// The id of a browser from `[browsers]`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub browser: Option<String>,
+    /// A Chromium profile folder name, such as `Profile 1`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    /// A Brave container name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub container: Option<String>,
+    /// The address the browser opens. Defaults to `{url}`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// Ask where to open the link.
+    #[serde(skip_serializing_if = "is_false")]
+    pub ask: bool,
+    /// Do nothing with the link.
+    #[serde(skip_serializing_if = "is_false")]
+    pub ignore: bool,
+    /// Only use this target when a process with this file name is running,
+    /// such as `Spotify.exe`. Otherwise the fallback is used.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub only_if_running: Option<String>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// A custom rule written by the user.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rule {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub name: String,
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    /// An organizing label. It has no effect on routing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    #[serde(rename = "match")]
+    pub matcher: Match,
+    pub open: Target,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallback: Option<Target>,
+    /// Hide the full link in history and logs.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub sensitive: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BrowserKind {
+    Chromium,
+    Firefox,
+    Other,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Browser {
+    pub name: String,
+    pub path: String,
+    pub kind: BrowserKind,
+    /// Arguments for `kind = "other"`, one template per argument. Defaults to `["{url}"]`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub args: Vec<String>,
+}
+
+/// The user's changes to one catalog category.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CategorySettings {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    /// Replaces the catalog's conditions. The category then counts as edited.
+    #[serde(rename = "match", skip_serializing_if = "Option::is_none")]
+    pub matcher: Option<Match>,
+    /// Replaces the catalog's target. The category then counts as edited.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open: Option<Target>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fallback: Option<Target>,
+}
+
+/// The user's settings for one catalog integration.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AppSettings {
+    pub enabled: bool,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub categories: BTreeMap<String, CategorySettings>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    pub version: u32,
+    /// The id of the browser used when no rule matches or a launch fails.
+    pub fallback_browser: String,
+    #[serde(default)]
+    pub browsers: BTreeMap<String, Browser>,
+    /// Order of the integrations on the Apps page, which is also their rule
+    /// order. Integrations not listed follow in alphabetical order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub app_order: Vec<String>,
+    #[serde(default)]
+    pub apps: BTreeMap<String, AppSettings>,
+    /// Custom rules, checked first, top to bottom.
+    #[serde(default, rename = "rule", skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<Rule>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Verification {
+    /// Documented by the application's maker.
+    Documented,
+    /// Tested on a real PC.
+    Verified,
+    /// Reported to work by others, not tested here.
+    Community,
+    /// Not known to work.
+    Unverified,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CatalogTest {
+    pub url: String,
+    /// The address the link should become, or `browser` if it should not match.
+    pub expect: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Category {
+    pub id: String,
+    pub name: String,
+    pub verification: Verification,
+    #[serde(default)]
+    pub default_enabled: bool,
+    #[serde(rename = "match")]
+    pub matcher: Match,
+    /// Catalog targets may only use `uri`.
+    #[serde(default)]
+    pub open: Target,
+    /// A short-link resolver to run first, such as `spotify`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolve: Option<String>,
+    #[serde(default)]
+    pub sensitive: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
+    #[serde(default, rename = "test", skip_serializing_if = "Vec::is_empty")]
+    pub tests: Vec<CatalogTest>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Integration {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub publisher: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub website: Option<String>,
+    /// URI schemes the application registers, such as `spotify`.
+    #[serde(default)]
+    pub schemes: Vec<String>,
+    /// Sources for the mappings.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<String>,
+    #[serde(rename = "category")]
+    pub categories: Vec<Category>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Catalog {
+    pub schema: u32,
+    pub version: String,
+    #[serde(rename = "integration")]
+    pub integrations: Vec<Integration>,
+}
