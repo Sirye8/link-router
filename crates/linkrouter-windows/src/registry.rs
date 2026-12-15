@@ -143,7 +143,9 @@ pub fn scheme_registered(scheme: &str) -> bool {
     if scheme.is_empty() || !scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c)) {
         return false;
     }
-    Key::open(Root::ClassesRoot, scheme).is_some_and(|k| k.has_value("URL Protocol"))
+    // Microsoft Store apps (such as Spotify from the Store) register schemes
+    // through their package, not under HKCR; the shell finds both.
+    Key::open(Root::ClassesRoot, scheme).is_some_and(|k| k.has_value("URL Protocol")) || crate::discovery::scheme_handler(scheme).is_some()
 }
 
 /// The command Windows runs for `scheme:` links, if it is a plain command.

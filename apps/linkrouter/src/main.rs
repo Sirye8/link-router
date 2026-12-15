@@ -9,7 +9,7 @@ use linkrouter_core::router::first_link;
 use linkrouter_core::state::{PauseChoice, describe_remaining, unix_now};
 use linkrouter_core::{Context, Decision, Outcome, Plan, Step, Tier, catalog, config};
 use linkrouter_windows::signals::{ENGINE_MUTEX, ENGINE_QUIT, Event, SingleInstance};
-use linkrouter_windows::{browsers, dispatch, input, paths, register, registry, setup};
+use linkrouter_windows::{browsers, discovery, dispatch, input, paths, register, registry, setup};
 
 mod native;
 mod system;
@@ -45,6 +45,7 @@ Rules
   check                    Check the configuration file and the built-in catalog
   rules [--enable <id>]    List the active rules, or turn one back on after a loop
   catalog                  List the built-in integrations and their link categories
+  apps [--all]             Show which integrations are installed, and other apps that open links
 
 Engine
   status                   Show the engine's state and where files are
@@ -84,6 +85,8 @@ fn main() -> ExitCode {
         ["rules"] => rules(),
         ["rules", "--enable", id] => engine_request(Request::EnableRule { id: (*id).to_owned() }),
         ["catalog"] => list_catalog(),
+        ["apps"] => apps(false),
+        ["apps", "--all"] => apps(true),
         ["status"] => status(),
         ["engine", "start"] => engine_start(),
         ["engine", "stop"] => engine_stop(),
@@ -97,6 +100,30 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn apps(all: bool) -> Result<(), String> {
+    let found = discovery::discover(&catalog::builtin());
+    let _ = discovery::save_cache(&found);
+    let cfg = setup::load(&paths::config_file()).ok().map(|(c, _)| c);
+    println!("Integrations");
+    for d in &found.integrations {
+        let on = cfg.as_ref().and_then(|c| c.apps.get(&d.id)).is_some_and(|a| a.enabled);
+        let state = match (d.installed, on) {
+            (true, true) => "on",
+            (true, false) => "installed, off",
+            (false, true) => "on, but not installed",
+            (false, false) => "not installed",
+        };
+        println!("  {:<16} {:<22} {}", d.name, state, d.app.as_deref().unwrap_or(""));
+    }
+    let others: Vec<_> = found.schemes.iter().filter(|s| s.integration.is_none() && (all || !s.system)).collect();
+    println!("\nOther apps that open links ({}){}", others.len(), if all { "" } else { ", without Windows' own; --all shows them" });
+    for s in others {
+        println!("  {:<24} {}", format!("{}:", s.scheme), s.app);
+    }
+    println!("\nTo send a website to one of these apps, add a [[rule]] whose open uses its scheme. See docs/configuration.md.");
+    Ok(())
 }
 
 fn print_result(r: Result<String, String>) -> Result<(), String> {

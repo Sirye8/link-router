@@ -5,6 +5,7 @@
 
 pub mod browsers;
 pub mod client;
+pub mod discovery;
 pub mod dispatch;
 pub mod input;
 pub mod install;
