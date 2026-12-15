@@ -1,55 +1,103 @@
 # Development
 
-Build and test from the repository root:
+Link Router is a Rust workspace for Windows 10 and 11. You need a recent stable
+Rust (edition 2024) and, for the extension, Brave.
 
 ```powershell
 cargo build
-cargo test
-cargo clippy --all-targets
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all
 ```
 
-`target\debug\linkrouter.exe help` lists the commands.
+`target\debug\linkrouter.exe help` lists the commands. To try the programs from
+the build folder without installing, run `target\debug\linkrouter.exe register`
+(and `unregister` when done). This registers the handler and the Brave helper
+for your user; it does not change your default browser.
 
 ## Layout
 
 | Path | What it is |
 |---|---|
-| `crates/linkrouter-core` | The routing engine: rule model, matching, rule order, templates, redaction, double-click and loop guard, configuration, catalog. No Windows calls. |
-| `crates/linkrouter-windows` | Launching, registry, browser discovery, process checks, named mutex and events, folder watching, log file |
-| `apps/linkrouter` | The `linkrouter` command line |
-| `apps/linkrouter-engine` | The background engine (no window) |
-| `catalog/builtin.toml` | Built-in integrations. Its tests run with `cargo test` |
-| `docs/configuration.md` | The configuration reference |
+| `crates/linkrouter-core` | Rule model, matching, rule order, templates, redaction, double-click and loop guard, configuration and comment-keeping edits, catalog, signatures, engine messages. No Windows calls, so it builds and tests anywhere. |
+| `crates/linkrouter-windows` | Launching, registry, browser and app discovery, Brave containers and helper checks, notices, shortcuts, named mutexes and events, folder watching, logs |
+| `apps/linkrouter` | The `linkrouter` command line, including install, doctor and update |
+| `apps/linkrouter-engine` | The background engine: named pipe, tray icon, shortcut, notices, game mode, history, daily update checks |
+| `apps/linkrouter-handler` | The small program Windows starts for each web link. It hands the link to the engine |
+| `apps/linkrouter-native-host` | The Brave helper. It passes messages between the extension and the engine |
+| `apps/linkrouter-settings` | The Settings window (Slint) |
+| `extension/` | The Brave extension (Manifest V3) |
+| `catalog/builtin.toml` | Built-in apps and their link types, with tests. Signed by `catalog/builtin.toml.sig` |
+| `tools/sign` | Signs the catalog and releases |
+| `tools/package.ps1` | Builds the release zip, its SHA-256 file and its signature |
+| `tools/make-icon.py` | Draws the app, tray and extension icons |
 
-## Phase 1 status (15 December 2026)
+## How a link travels
 
-Done:
+1. Windows starts `linkrouter-handler.exe <link>` because Link Router is the
+   default for HTTP and HTTPS. In Brave, the extension catches the click and
+   sends it through `linkrouter-native-host.exe` instead.
+2. The handler or helper sends the link to the engine over the named pipe. If
+   the engine is not running, the handler starts it, and opens the link in the
+   fallback browser if it still cannot reach it.
+3. The engine follows short links if needed, removes tracking if asked, picks
+   the first matching rule (your rules, then edited apps, then the catalog) and
+   opens the result. If the app is missing or the launch fails, the link opens
+   in the fallback browser.
 
-- [x] Rule model, matching, the three-tier order, bypass and pause
-- [x] Templates with per-argument safety checks, and the unsafe-scheme and `.exe`-only checks
-- [x] Atomic configuration saves with 10 backups, a version check, and errors for unknown keys
-- [x] Built-in catalog for Spotify (including Jam), Steam and Discord, with tests and safety checks
-- [x] Windows launching with fallback when a scheme is missing, a program is missing, a required process is not running, a Brave version is too old for containers, or the launch fails
-- [x] An engine that runs as a single instance, reloads the configuration, keeps the last working version, and stops on request
-- [x] CLI: init, check, test, open, rules, catalog, status, engine start and stop
-- [x] 51 tests. Measured with a release build: about 19 ms per routing decision including process start, engine idle at 6.8 MB, about 1.8 MB per executable
+## The catalog
 
-Checked by hand:
+Edit `catalog/builtin.toml`, then sign it again:
 
-- [x] `linkrouter open` on a Spotify track sent it to Spotify
-- [x] An unmatched link opened in Brave through the fallback
-- [x] A broken configuration while the engine ran kept the last working one, then a fixed one reloaded
+```powershell
+cargo build -p linkrouter-sign
+target\debug\linkrouter-sign.exe sign catalog\builtin.toml
+```
+
+A test fails if the catalog and its signature do not match, so an unsigned
+change cannot slip through. The signing key lives in
+`%USERPROFILE%\.linkrouter\signing.key` and is never committed. Installed copies
+download newer signed catalogs from `main` once a day.
+
+## The extension
+
+Load `extension/` unpacked at `brave://extensions` with Developer mode on. The
+`key` in `manifest.json` keeps its ID at `cldobngabhgdckkngbohlknaeihlblag`,
+which the helper's manifest allows. `linkrouter doctor` says whether a profile
+has it loaded.
+
+## Screenshots
+
+```powershell
+target\debug\linkrouter-settings.exe --screenshots docs\images
+```
+
+draws every Settings page with sample data, without a window and without reading
+anything from your PC. Add `--live` to draw your own configuration instead;
+don't commit those.
+
+## Releases
+
+1. Set the version in `Cargo.toml` (`MAJOR.MINOR.0`) and commit it as
+   `chore(release): set version to MAJOR.MINOR`.
+2. Run `powershell -File tools\package.ps1`. It writes
+   `dist\LinkRouter-MAJOR.MINOR-windows-x64.zip`, a `.sha256` file and a `.sig`
+   file.
+3. Tag `vMAJOR.MINOR` and attach all three to the GitHub release.
+   `linkrouter update` installs a release only when the `.sig` matches.
+
+## Checked by hand
+
+- Spotify tracks and an ended Jam open in Spotify from other apps and from the
+  command line; `spotify.link` short links resolve first.
+- Double clicks open once; pause sends links to Brave; the loop guard turns off a
+  rule whose links come straight back.
+- Game mode holds links while a full-screen program is in front and opens them
+  afterwards.
+- The Brave helper refuses unknown messages and other extensions.
 
 Still to check by hand:
 
-- [ ] A live Jam joins through `linkrouter open` (only an ended Jam has been tested)
-- [ ] A Jam link while Spotify is closed
+- [ ] Joining a live Jam, and a Jam link while Spotify is closed
+- [ ] The extension in daily use across Brave profiles and containers
 - [ ] Steam `steam://openurl/` and Discord invite addresses, before turning them on by default
-
-Moved to phase 2 or later:
-
-- [ ] Named pipe between the engine and the link handler, with the handler registered as an HTTP/HTTPS app
-- [ ] Spotify short-link resolver (`spotify.link`, `spotify.app.link`); these fall back for now
-- [ ] `ask`, `open --clipboard`, `pause`, `doctor`
-- [ ] Warning for rules that can never win, the sign-in page exclusion list, and a check that a Brave container exists
-- [ ] Brave extension and native messaging host, then the Slint settings app

@@ -111,6 +111,36 @@ Each value fills one argument and never splits into two. A value that would make
 an argument start with `-` or `/` is refused, so a link cannot turn into an
 option for the program.
 
+## Settings
+
+Everything in `[settings]` can also be changed in the Settings window. A missing
+key keeps its default, shown here.
+
+```toml
+[settings]
+show_tray_icon = true                  # routing works the same without the icon
+notices = "first-three"                # "always", "first-three" (per link type) or "never"
+bypass_key = "alt"                     # hold while clicking to open in the browser; "off" to turn off
+open_copied_link_shortcut = "Ctrl+Alt+L"   # routes the link on the clipboard; "" to turn off
+game_mode = "hold"                     # "hold" keeps links until a full-screen game ends; "open" opens them at once
+game_programs = []                     # extra games by file name, such as ["eldenring.exe"]
+tracking_cleanup = false               # remove utm_source and similar from routed links
+never_clean = []                       # hosts never cleaned, on top of the built-in list
+brave_private_windows = false          # let the Brave extension route links in private windows
+history = "full"                       # "full", "sites" (site names only) or "off"
+history_days = 30                      # 1 to 3650
+resolve_short_links = true             # look up spotify.link and similar to see where they go
+check_catalog_updates = true           # daily, signed updates to the app catalog
+check_app_updates = true               # daily check for a new release; nothing installs on its own
+```
+
+The last three are the only things that use the internet. Each can be turned off
+on its own. Catalog updates are accepted only when they carry the project's
+signature.
+
+The Settings window's theme, accent colour and density only change that window,
+so they are kept in `%APPDATA%\LinkRouter\appearance.json` instead.
+
 ## Private links
 
 Jam invitations and short links are marked private. Logs, `linkrouter test` and
