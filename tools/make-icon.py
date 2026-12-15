@@ -72,6 +72,11 @@ def main():
     icon.save(OUT / "icon.ico", sizes=sizes)
     tray_icon(False).save(OUT / "tray.ico", sizes=[(16, 16), (20, 20), (24, 24), (32, 32), (48, 48)])
     tray_icon(True).save(OUT / "tray-paused.ico", sizes=[(16, 16), (20, 20), (24, 24), (32, 32), (48, 48)])
+    ext = OUT.parent / "extension" / "icons"
+    ext.mkdir(parents=True, exist_ok=True)
+    for n in (16, 32, 48, 128):
+        icon.resize((n, n), Image.LANCZOS).save(ext / f"icon-{n}.png")
+        icon.resize((n, n), Image.LANCZOS).convert("LA").convert("RGBA").save(ext / f"icon-off-{n}.png")
     print("wrote", ", ".join(p.name for p in sorted(OUT.iterdir())))
 
 

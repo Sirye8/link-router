@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Link Router",
+  "version": "0.1.0",
+  "description": "Opens links clicked in Brave in the right Windows app, using the rules of the Link Router desktop app.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtsfJzXIpdtDTSqMyy9HYsoctyNaUtQUPai1I+kgm0hEpdmQIPCraMOMAx1u1JeU7Wn37pM3Y/Ku87ouvTRssSO/ewcYy/Tt4yoBX8MkkgCWKMSvcUozrpm8ZxKzSNsWcilWr+6SRtVLEJWvRNy3tI6zv/W9y/r/DSi5hGxemZ4+P4sGV1ujDjoFALnVcz4ds8vCmvZihZUE7xHFarWY+Wt5dCNmD3gu6aUh8MN62Y+jSpOBylqvnz2kco6sz25ZzBuMU8E40t4hix6LE3TwNxxuVrtV82t2m5KeOeoiwsNv+mme5+uOY4ZLIlSabPzTpCm241huVfZ6c0QnoPbwZlQIDAQAB",
+  "minimum_chrome_version": "120",
+  "permissions": ["nativeMessaging", "storage", "contextMenus", "activeTab"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ],
+  "action": {
+    "default_title": "Link Router",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icons/icon-off-16.png", "32": "icons/icon-off-32.png" }
+  },
+  "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
+  "incognito": "spanning"
+}

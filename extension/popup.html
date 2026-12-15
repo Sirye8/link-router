@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="icons/icon-32.png" alt="" width="24" height="24">
+    <h1>Link Router</h1>
+    <span id="dot" class="dot" title=""></span>
+  </header>
+
+  <section id="status-box" class="box">
+    <p id="status">Connecting…</p>
+    <p id="error" class="muted" hidden></p>
+    <div class="row" id="pause-row">
+      <button data-pause="15m">Pause 15 min</button>
+      <button data-pause="1h">1 hour</button>
+      <button data-pause="tomorrow">Until tomorrow</button>
+    </div>
+    <div class="row" id="resume-row" hidden>
+      <button id="resume" class="primary">Resume now</button>
+    </div>
+    <div class="row" id="reconnect-row" hidden>
+      <button id="reconnect" class="primary">Reconnect</button>
+    </div>
+  </section>
+
+  <section class="box">
+    <h2>This page</h2>
+    <p id="site" class="mono">—</p>
+    <p id="explain" class="muted">—</p>
+  </section>
+
+  <section class="box">
+    <h2>Recent links</h2>
+    <ul id="recent"><li class="muted">None yet</li></ul>
+  </section>
+
+  <footer>
+    <button id="settings">Open Link Router settings</button>
+    <span id="version" class="muted"></span>
+  </footer>
+  <script src="popup.js"></script>
+</body>
+</html>
