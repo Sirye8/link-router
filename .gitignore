@@ -1,3 +1,8 @@
 /target
 /dist
 *.tmp
+
+# Planning notes kept locally
+/smart-link-router-*.md
+/research_notes/
+/reports/
