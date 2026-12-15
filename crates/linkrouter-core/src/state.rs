@@ -32,6 +32,10 @@ pub struct State {
     pub tray_hide_explained: bool,
     /// The current default browser when Link Router last checked, to notice once if another app takes over.
     pub last_seen_default: Option<String>,
+    /// Unix time of the last check for catalog and app updates.
+    pub last_update_check: u64,
+    /// The newest app version already announced, so it is announced once.
+    pub update_announced: Option<String>,
 }
 
 impl State {

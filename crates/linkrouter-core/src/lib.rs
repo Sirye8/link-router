@@ -12,6 +12,7 @@ pub mod model;
 pub mod redact;
 pub mod resolve;
 pub mod router;
+pub mod signing;
 pub mod state;
 pub mod template;
 pub mod tracking;

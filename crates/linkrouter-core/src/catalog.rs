@@ -15,6 +15,36 @@ pub fn builtin() -> Catalog {
     parse(BUILTIN).expect("the built-in catalog is checked by tests")
 }
 
+/// `2026.12.15` style versions as numbers, so they compare correctly.
+fn version_key(v: &str) -> Vec<u64> {
+    v.split(['.', '-']).map(|p| p.parse().unwrap_or(0)).collect()
+}
+
+/// True if `candidate` is a newer catalog version than `current`.
+pub fn is_newer(candidate: &str, current: &str) -> bool {
+    version_key(candidate) > version_key(current)
+}
+
+/// Checks a downloaded catalog: signed with the project key, readable by this
+/// version, passing its own tests, and newer than the built-in one.
+pub fn accept_update(text: &str, signature: &str) -> Result<Catalog, String> {
+    crate::signing::verify(text.as_bytes(), signature).map_err(|e| format!("Catalog update refused: {e}."))?;
+    let candidate = parse(text)?;
+    let problems = check(&candidate);
+    if !problems.errors.is_empty() {
+        return Err(format!("Catalog update refused: its tests fail.\n{problems}"));
+    }
+    if !is_newer(&candidate.version, &builtin().version) {
+        return Err(format!("Catalog update {} is not newer than the built-in {}.", candidate.version, builtin().version));
+    }
+    Ok(candidate)
+}
+
+/// The catalog to use: a checked update if there is one, else the built-in one.
+pub fn current(update: Option<(&str, &str)>) -> Catalog {
+    update.and_then(|(text, sig)| accept_update(text, sig).ok()).unwrap_or_else(builtin)
+}
+
 pub fn parse(text: &str) -> Result<Catalog, String> {
     let catalog: Catalog = toml::from_str(text).map_err(|e| format!("The catalog could not be read: {e}"))?;
     if catalog.schema != CATALOG_SCHEMA {
@@ -139,6 +169,30 @@ fn run_tests(catalog: &Catalog, p: &mut Problems) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn catalog_versions_compare_as_numbers() {
+        assert!(is_newer("2026.12.16", "2026.12.15"));
+        assert!(is_newer("2027.1.2", "2026.12.15"));
+        assert!(!is_newer("2026.12.15", "2026.12.15"));
+        assert!(!is_newer("2026.9.30", "2026.12.1"));
+    }
+
+    #[test]
+    fn the_committed_signature_matches_the_catalog() {
+        // Installed copies download catalog/builtin.toml with this signature.
+        // After editing the catalog, re-sign it: linkrouter-sign sign catalog/builtin.toml
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../catalog/builtin.toml.sig");
+        let sig = std::fs::read_to_string(path).expect("catalog/builtin.toml.sig is missing");
+        crate::signing::verify(BUILTIN.as_bytes(), &sig).expect("catalog/builtin.toml changed; sign it again");
+    }
+
+    #[test]
+    fn unsigned_updates_are_refused() {
+        let err = accept_update(BUILTIN, "AAAA").unwrap_err();
+        assert!(err.contains("refused"), "{err}");
+        assert_eq!(current(Some((BUILTIN, "AAAA"))).version, builtin().version);
+    }
 
     #[test]
     fn builtin_catalog_passes_its_own_tests() {
