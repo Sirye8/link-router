@@ -294,3 +294,13 @@ fn private_links_are_marked() {
     let d = router("").route(TRACK, Context { private: true, ..Context::default() }).unwrap();
     assert!(d.private);
 }
+
+#[test]
+fn finds_the_first_link_in_text() {
+    use linkrouter_core::router::first_link;
+    assert_eq!(first_link("join my jam! https://spotify.link/AbC123. see you").as_deref(), Some("https://spotify.link/AbC123"));
+    assert_eq!(first_link("(see https://en.wikipedia.org/wiki/Rust_(language))").as_deref(), Some("https://en.wikipedia.org/wiki/Rust_(language)"));
+    assert_eq!(first_link("HTTPS://A.COM/x, and http://b.com").as_deref(), Some("HTTPS://A.COM/x"));
+    assert_eq!(first_link("no links here"), None);
+    assert_eq!(first_link("https://"), None);
+}
