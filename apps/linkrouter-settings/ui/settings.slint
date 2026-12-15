@@ -331,6 +331,8 @@ component AboutPage inherits VerticalLayout {
         Divider { }
         SettingRow { title: "Report a problem"; Button { text: "Open"; icon: Icons.open; clicked => { Backend.open-path("https://github.com/Sirye8/link-router/issues"); } } }
         Divider { }
+        SettingRow { title: "Licence"; description: "Free software under the GNU GPL, version 3 or later. You may share and change it under the same terms."; Button { text: "Read"; icon: Icons.open; clicked => { Backend.open-path("https://github.com/Sirye8/link-router/blob/main/LICENSE"); } } }
+        Divider { }
         SettingRow { title: "Built with Slint"; description: "The user interface toolkit. See NOTICE for third-party licences."; Button { text: "slint.dev"; kind: 2; clicked => { Backend.open-path("https://slint.dev"); } } }
     }
 }

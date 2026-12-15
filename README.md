@@ -137,12 +137,16 @@ The Settings window writes the same file and keeps your comments.
 
 ## License
 
-License to be chosen before the first release.
+Link Router is free software under the [GNU General Public License v3.0 or later](LICENSE).
+You can use, share and change it; if you share a changed version, it stays under
+the same license.
 
 <details>
 <summary>Third-party notices</summary>
 
-The Settings window is built with [Slint](https://slint.dev). Other Rust
-libraries are listed in `Cargo.lock`; their licences are in [NOTICE](NOTICE).
+The Settings window is built with [Slint](https://slint.dev), used under the
+GNU GPL v3. The programs also include open source Rust crates under MIT,
+Apache-2.0, BSD, ISC, Zlib, Boost, Unicode and CDLA licenses. [NOTICE](NOTICE) lists
+every crate and version, and [licenses/](licenses) holds each one's license text.
 
 </details>

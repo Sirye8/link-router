@@ -3,6 +3,7 @@ name = "linkrouter-sign"
 version = "1.0.0"
 edition = "2024"
 publish = false
+license = "GPL-3.0-or-later"
 description = "Signs release files and catalog updates. Maintainers only."
 
 [dependencies]
