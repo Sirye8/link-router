@@ -124,5 +124,14 @@ pub fn spawn_engine(args: &[&str]) -> Result<(), String> {
     if !exe.is_file() {
         return Err(format!("{} is missing", exe.display()));
     }
-    std::process::Command::new(&exe).args(args).spawn().map(drop).map_err(|e| format!("could not start the engine: {e}"))
+    // No inherited console handles: the engine outlives whoever started it,
+    // and an inherited pipe would keep that caller's output open forever.
+    std::process::Command::new(&exe)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(drop)
+        .map_err(|e| format!("could not start the engine: {e}"))
 }

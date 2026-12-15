@@ -60,12 +60,27 @@ impl SingleInstance {
 /// A named event one process waits on and another sets.
 pub struct Event(Handle);
 
+// SAFETY: kernel event handles may be used from any thread.
+unsafe impl Send for Event {}
+unsafe impl Sync for Event {}
+
 impl Event {
     pub fn create(name: &str) -> Result<Self, String> {
         let name = wide(name)?;
         // SAFETY: manual-reset event, initially not set.
         let h = unsafe { CreateEventW(null(), 1, 0, name.as_ptr()) };
         if h.is_null() { Err(last_error()) } else { Ok(Self(Handle(h))) }
+    }
+
+    /// The raw handle, for waiting on it together with window messages.
+    pub fn raw(&self) -> HANDLE {
+        self.0.0
+    }
+
+    /// Blocks until the event is set.
+    pub fn wait_forever(&self) {
+        // SAFETY: valid handle.
+        unsafe { windows_sys::Win32::System::Threading::WaitForSingleObject(self.0.0, INFINITE) };
     }
 
     /// Sets the named event. `false` if nobody has created it.
@@ -84,6 +99,9 @@ impl Event {
 
 /// Alerts when files in a folder are written, created or renamed.
 pub struct FolderWatch(HANDLE);
+
+// SAFETY: change-notification handles may be used from any thread.
+unsafe impl Send for FolderWatch {}
 
 impl FolderWatch {
     pub fn new(dir: &Path) -> Result<Self, String> {

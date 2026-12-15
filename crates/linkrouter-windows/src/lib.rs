@@ -5,8 +5,11 @@
 
 pub mod browsers;
 pub mod client;
+pub mod dispatch;
 pub mod input;
+pub mod install;
 pub mod launch;
+pub mod notify;
 pub mod paths;
 pub mod pipe;
 pub mod register;

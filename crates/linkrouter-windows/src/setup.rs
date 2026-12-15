@@ -4,14 +4,21 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use linkrouter_core::model::Config;
 use linkrouter_core::{Router, catalog, config};
 
 use crate::signals::local_time;
 
 /// The router built from the configuration file and the built-in catalog.
 pub fn load_router(path: &Path) -> Result<Router, String> {
+    load(path).map(|(_, r)| r)
+}
+
+/// The configuration and the router built from it.
+pub fn load(path: &Path) -> Result<(Config, Router), String> {
     let config = config::load_config(path)?;
-    Router::new(&config, &catalog::builtin()).map_err(|p| p.to_string())
+    let router = Router::new(&config, &catalog::builtin()).map_err(|p| p.to_string())?;
+    Ok((config, router))
 }
 
 /// Largest log file before it is renamed to `.old.log`.
