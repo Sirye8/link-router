@@ -1,0 +1,10 @@
+[package]
+name = "linkrouter"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+linkrouter-core = { version = "0.1.0", path = "../../crates/linkrouter-core" }
+linkrouter-windows = { version = "0.1.0", path = "../../crates/linkrouter-windows" }
