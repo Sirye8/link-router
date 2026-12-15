@@ -119,6 +119,9 @@ pub struct Rule {
     /// Hide the full link in history and logs.
     #[serde(default, skip_serializing_if = "is_false")]
     pub sensitive: bool,
+    /// Overrides `settings.notices` for this rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notice: Option<Notices>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -182,6 +185,76 @@ pub struct Config {
     /// Custom rules, checked first, top to bottom.
     #[serde(default, rename = "rule", skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<Rule>,
+    #[serde(default)]
+    pub settings: Settings,
+}
+
+/// Everyday behaviour. Every field has a default, so the section is optional.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Settings {
+    /// The notification-area icon. Routing works the same without it.
+    pub show_tray_icon: bool,
+    /// "Sent to Spotify" notices with "Open in browser instead".
+    pub notices: Notices,
+    /// Key held while clicking to open a link in the browser: "alt" or "off".
+    pub bypass_key: String,
+    /// Shortcut that routes the link on the clipboard, such as "Ctrl+Alt+L". Empty turns it off.
+    pub open_copied_link_shortcut: String,
+    /// What happens to links while a full-screen game or presentation is in front.
+    pub game_mode: GameMode,
+    /// Extra programs treated as full-screen games, by file name.
+    pub game_programs: Vec<String>,
+    /// Remove tracking parameters such as utm_source from routed links.
+    pub tracking_cleanup: bool,
+    /// Hosts whose links are never cleaned, in addition to the built-in list.
+    pub never_clean: Vec<String>,
+    /// Activity history: "full", "sites" (site names only) or "off".
+    pub history: String,
+    pub history_days: u32,
+    /// Internet use, one switch each.
+    pub resolve_short_links: bool,
+    pub check_catalog_updates: bool,
+    pub check_app_updates: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            show_tray_icon: true,
+            notices: Notices::FirstThree,
+            bypass_key: "alt".into(),
+            open_copied_link_shortcut: "Ctrl+Alt+L".into(),
+            game_mode: GameMode::Hold,
+            game_programs: Vec::new(),
+            tracking_cleanup: false,
+            never_clean: Vec::new(),
+            history: "full".into(),
+            history_days: 30,
+            resolve_short_links: true,
+            check_catalog_updates: true,
+            check_app_updates: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Notices {
+    Always,
+    /// The first three times for each link category.
+    FirstThree,
+    Never,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GameMode {
+    /// Keep links until the game or presentation ends.
+    Hold,
+    /// Open links at once anyway.
+    Open,
+    Off,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]

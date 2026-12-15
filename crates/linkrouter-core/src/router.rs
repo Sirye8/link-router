@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::matcher::{Captures, CompiledMatch};
-use crate::model::{Browser, BrowserKind, Catalog, Config, Match, Target, Verification};
+use crate::model::{Browser, BrowserKind, Catalog, Config, Match, Notices, Target, Verification};
 use crate::redact::redact;
 use crate::template::{Template, Vars};
 
@@ -69,6 +69,7 @@ struct CompiledRule {
     app: Option<String>,
     category: Option<String>,
     verification: Option<Verification>,
+    notice: Option<Notices>,
     matcher: CompiledMatch,
     open: Option<CompiledTarget>,
     fallback: Option<CompiledTarget>,
@@ -126,6 +127,8 @@ pub struct RuleMatch {
     pub app: Option<String>,
     pub category: Option<String>,
     pub verification: Option<Verification>,
+    /// The rule's own notice preference, if it has one.
+    pub notice: Option<Notices>,
 }
 
 /// How the link arrived.
@@ -227,6 +230,21 @@ impl Router {
                 crate::config::CONFIG_VERSION
             ));
         }
+        let s = &config.settings;
+        if !matches!(s.bypass_key.as_str(), "alt" | "off") {
+            p.errors.push(format!("settings.bypass_key must be \"alt\" or \"off\", not \"{}\"", s.bypass_key));
+        }
+        if !matches!(s.history.as_str(), "full" | "sites" | "off") {
+            p.errors.push(format!("settings.history must be \"full\", \"sites\" or \"off\", not \"{}\"", s.history));
+        }
+        if !(1..=3650).contains(&s.history_days) {
+            p.errors.push("settings.history_days must be between 1 and 3650".into());
+        }
+        for host in &s.never_clean {
+            if crate::matcher::normalize_host(host).is_err() {
+                p.errors.push(format!("settings.never_clean: \"{host}\" is not a host name"));
+            }
+        }
         for (id, b) in &config.browsers {
             if let Err(e) = check_program_path(&b.path) {
                 p.errors.push(format!("browser \"{id}\": {e}"));
@@ -276,6 +294,7 @@ impl Router {
                 fallback,
                 resolve: None,
                 sensitive: rule.sensitive,
+                notice: rule.notice,
             });
         }
 
@@ -345,6 +364,7 @@ impl Router {
                     fallback,
                     resolve: if user.open.is_some() { None } else { cat.resolve.clone() },
                     sensitive: cat.sensitive,
+                    notice: None,
                 });
             }
         }
@@ -528,6 +548,7 @@ fn rule_match(r: &CompiledRule) -> RuleMatch {
         app: r.app.clone(),
         category: r.category.clone(),
         verification: r.verification,
+        notice: r.notice,
     }
 }
 
@@ -679,7 +700,7 @@ fn check_expanded_uri(uri: &str, template: &Template) -> Result<(), String> {
     Ok(())
 }
 
-fn browser_step(browser: &Browser, url: &str, profile: Option<&str>, container: Option<&str>) -> Step {
+pub fn browser_step(browser: &Browser, url: &str, profile: Option<&str>, container: Option<&str>) -> Step {
     let mut args = Vec::new();
     match browser.kind {
         BrowserKind::Chromium => {

@@ -106,7 +106,7 @@ fn run_tests(catalog: &Catalog, p: &mut Problems) {
         apps.insert(integration.id.clone(), AppSettings { enabled: true, categories });
         let mut browsers = BTreeMap::new();
         browsers.insert("test".to_owned(), Browser { name: "Test".into(), path: r"C:\test\browser.exe".into(), kind: BrowserKind::Chromium, args: vec![] });
-        let config = Config { version: crate::config::CONFIG_VERSION, fallback_browser: "test".into(), browsers, app_order: vec![], apps, rules: vec![] };
+        let config = Config { version: crate::config::CONFIG_VERSION, fallback_browser: "test".into(), browsers, app_order: vec![], apps, rules: vec![], settings: Default::default() };
         let router = match Router::new(&config, catalog) {
             Ok(r) => r,
             Err(e) => {
