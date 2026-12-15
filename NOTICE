@@ -29,9 +29,6 @@ Apache-2.0:
   unicode-linebreak 0.1.5
   winit 0.30.13
 
-Apache-2.0 / MIT:
-  fnv 1.0.7
-
 Apache-2.0 AND ISC:
   ring 0.17.14
 
@@ -129,7 +126,6 @@ GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3
   i-slint-compiler 1.19.1
   i-slint-core 1.19.1
   i-slint-core-macros 1.19.1
-  i-slint-renderer-femtovg 1.19.1
   i-slint-renderer-skia 1.19.1
   i-slint-renderer-software 1.19.1
   slint 1.19.1
@@ -231,7 +227,6 @@ MIT OR Apache-2.0:
   either 1.19.0
   euclid 0.22.14
   fdeflate 0.3.7
-  femtovg 0.28.0
   field-offset 0.3.6
   find-msvc-tools 0.1.18
   flate2 1.1.11
