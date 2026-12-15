@@ -288,6 +288,23 @@ pub fn doctor() -> Result<(), String> {
         },
         None => r.warn("Brave", "not installed; links clicked in other apps still work"),
     }
+    if let Ok((cfg, _)) = &loaded {
+        let mut checked = std::collections::HashSet::new();
+        for rule in &cfg.rules {
+            for target in std::iter::once(&rule.open).chain(rule.fallback.as_ref()) {
+                let Some(container) = &target.container else { continue };
+                if target.browser.as_deref().is_some_and(|b| b != "brave") || !checked.insert((target.profile.clone(), container.clone())) {
+                    continue;
+                }
+                match browsers::brave_containers(target.profile.as_deref()) {
+                    Ok((false, _)) => r.fail("container", &format!("\"{container}\" is used by rule {}, but containers are off in Brave", rule.name)),
+                    Ok((true, names)) if names.iter().any(|n| n == container) => r.ok("container", container),
+                    Ok((true, names)) => r.fail("container", &format!("rule {} uses \"{container}\", which Brave does not have (it has: {})", rule.name, names.join(", "))),
+                    Err(e) => r.warn("container", &e),
+                }
+            }
+        }
+    }
     crate::native_host_doctor(&mut |ok, what, detail| if ok { println!("  ok    {what}: {detail}") } else { println!("  note  {what}: {detail}") });
 
     println!();

@@ -90,3 +90,16 @@ mod tests {
         assert!(preferred(&all).is_some());
     }
 }
+
+/// Brave's containers for one profile: whether the feature is on, and their names.
+/// `profile` is the folder name, such as `Default` or `Profile 1`.
+pub fn brave_containers(profile: Option<&str>) -> Result<(bool, Vec<String>), String> {
+    let base = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from).ok_or("LOCALAPPDATA is not set")?;
+    let file = base.join(r"BraveSoftware\Brave-Browser\User Data").join(profile.unwrap_or("Default")).join("Preferences");
+    let text = std::fs::read_to_string(&file).map_err(|e| format!("cannot read Brave's settings for profile {}: {e}", profile.unwrap_or("Default")))?;
+    let json: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let containers = &json["brave"]["containers"];
+    let enabled = containers["enabled"].as_bool().unwrap_or(false);
+    let names = containers["list"].as_array().map(|l| l.iter().filter_map(|c| c["name"].as_str().map(str::to_owned)).collect()).unwrap_or_default();
+    Ok((enabled, names))
+}
