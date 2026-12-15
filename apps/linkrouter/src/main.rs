@@ -327,6 +327,9 @@ fn status() -> Result<(), String> {
                 Some(t) if t > now => println!("Routing:       paused, {} left", describe_remaining(t, now)),
                 _ => println!("Routing:       on, {} active rule(s)", st.active_rules),
             }
+            if st.links_waiting > 0 {
+                println!("Game mode:     {} link(s) waiting for the game or presentation to end", st.links_waiting);
+            }
             if let Some(p) = &st.config_problem {
                 println!("Configuration: the last change has a problem; the previous version is in use\n{p}");
             }

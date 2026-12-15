@@ -78,6 +78,40 @@ pub fn full_screen_in_front() -> bool {
     hr >= 0 && matches!(state, QUNS_BUSY | QUNS_RUNNING_D3D_FULL_SCREEN | QUNS_PRESENTATION_MODE)
 }
 
+/// The file name of the program whose window is in front, such as `game.exe`.
+pub fn foreground_program() -> Option<String> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    // SAFETY: plain queries; the process handle is closed before returning.
+    unsafe {
+        let window = GetForegroundWindow();
+        if window.is_null() {
+            return None;
+        }
+        let mut pid = 0;
+        GetWindowThreadProcessId(window, &mut pid);
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return None;
+        }
+        let mut buf = [0u16; 1024];
+        let mut len = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut len);
+        CloseHandle(process);
+        if ok == 0 {
+            return None;
+        }
+        let path = String::from_utf16_lossy(&buf[..len as usize]);
+        std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned())
+    }
+}
+
+/// True while a full-screen game or presentation, or one of `programs`, is in front.
+pub fn in_game(programs: &[String]) -> bool {
+    full_screen_in_front() || (!programs.is_empty() && foreground_program().is_some_and(|p| programs.iter().any(|g| g.eq_ignore_ascii_case(&p))))
+}
+
 /// Local time minus UTC, in seconds.
 pub fn local_offset_secs() -> i64 {
     // SAFETY: fills a TIME_ZONE_INFORMATION.

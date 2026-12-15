@@ -5,6 +5,7 @@
 
 #![windows_subsystem = "windows"]
 
+mod game;
 mod net;
 mod service;
 mod ui;
@@ -70,6 +71,7 @@ fn run(log: Log, restarted: bool) -> Result<(), String> {
     start_pipe_server(Arc::clone(&service))?;
     start_config_watch(Arc::clone(&service), config_dir, config_path)?;
     updates::start(Arc::clone(&service));
+    game::start(Arc::clone(&service));
     ui::run(&service, &quit);
     service.log.write("Stopped on request.");
     Ok(())

@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use linkrouter_core::guard::{Guard, Verdict};
 use linkrouter_core::ipc::{EngineStatus, Request, Response, Source, VERSION};
-use linkrouter_core::model::{Catalog, Config, Notices};
+use linkrouter_core::model::{Catalog, Config, GameMode, Notices};
 use linkrouter_core::resolve::Resolver;
 use linkrouter_core::router::parse_link;
 use linkrouter_core::state::{State, unix_now};
@@ -46,6 +46,9 @@ pub struct Loaded {
     resolvers: HashMap<String, Resolver>,
 }
 
+/// The most links kept during one game; later ones are not kept.
+const MAX_HELD: usize = 20;
+
 struct Pending {
     url: String,
     display: String,
@@ -55,7 +58,15 @@ struct Pending {
     notice: Option<Notices>,
 }
 
+/// A link kept while a game is in front, opened when it ends. Memory only.
+pub struct Held {
+    pub url: String,
+    pub ctx: Context,
+    pub source: Source,
+}
+
 struct Inner {
+    held: Vec<Held>,
     loaded: Option<Arc<Loaded>>,
     config_problem: Option<String>,
     state: State,
@@ -82,6 +93,7 @@ impl Service {
     pub fn new(config_path: PathBuf, config_dir: PathBuf, state: State, log: Log) -> Self {
         Self {
             inner: Mutex::new(Inner {
+                held: Vec::new(),
                 loaded: None,
                 config_problem: None,
                 state,
@@ -112,6 +124,19 @@ impl Service {
     }
 
     /// A notice without buttons.
+    /// Takes the links kept during a game, oldest first.
+    pub fn take_held(&self) -> Vec<Held> {
+        std::mem::take(&mut self.lock().held)
+    }
+
+    pub fn refresh_ui(&self) {
+        self.ui(UiEvent::Refresh);
+    }
+
+    pub fn has_held(&self) -> bool {
+        !self.lock().held.is_empty()
+    }
+
     /// Writes a line to the engine log. Pass redacted text only.
     pub fn note(&self, text: &str) {
         self.log.write(text);
@@ -179,7 +204,7 @@ impl Service {
             config_problem: inner.config_problem.clone(),
             rules_off_after_loop: inner.state.rules_off_after_loop.clone(),
             has_last_link: inner.last_link.is_some(),
-            links_waiting: 0,
+            links_waiting: inner.held.len(),
         }
     }
 
@@ -296,6 +321,20 @@ impl Service {
                 self.loop_detected(&mut decision, rule);
             }
             Verdict::Route => {}
+        }
+        if matches!(source, Source::Windows | Source::Brave)
+            && !ctx.paused
+            && settings.game_mode == GameMode::Hold
+            && linkrouter_windows::input::in_game(&settings.game_programs)
+        {
+            let mut inner = self.lock();
+            if inner.held.len() < MAX_HELD {
+                inner.held.push(Held { url: url.to_owned(), ctx, source });
+            }
+            let n = inner.held.len();
+            drop(inner);
+            self.ui(UiEvent::Refresh);
+            return Response::Skip { reason: format!("Kept until the game or presentation ends ({n} waiting).") };
         }
 
         if let Outcome::Resolve { resolver } = decision.outcome.clone() {

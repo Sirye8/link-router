@@ -250,6 +250,8 @@ fn refresh(app: &mut App) {
     let mut tip = String::from("Link Router");
     if let Some(until) = paused {
         tip.push_str(&format!(" \u{2014} paused, {}", describe_remaining(until, now)));
+    } else if status.links_waiting > 0 {
+        tip.push_str(&format!(" \u{2014} {} link(s) waiting for the game to end", status.links_waiting));
     } else if status.config_problem.is_some() {
         tip.push_str(" \u{2014} the configuration has a problem");
     } else if !status.rules_off_after_loop.is_empty() {
@@ -458,8 +460,13 @@ pub fn open_copied_link(service: &Arc<Service>) {
 
 /// Routes a link inside the engine and launches it from here.
 pub fn open_here(service: &Service, url: &str, source: Source) {
+    open_here_with(service, url, Default::default(), source);
+}
+
+/// Routes and launches a link from inside the engine.
+pub fn open_here_with(service: &Service, url: &str, ctx: linkrouter_core::Context, source: Source) {
     let mut route = None;
-    service.handle(Request::Route { url: url.to_owned(), ctx: Default::default(), source }, &mut |r| {
+    service.handle(Request::Route { url: url.to_owned(), ctx, source }, &mut |r| {
         if let Response::Route { id, decision } = r {
             route = Some((id, decision));
         } else if let Response::Error { message } = r {
