@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/linkrouter-core", "crates/linkrouter-windows", "apps/linkrouter", "apps/linkrouter-engine", "apps/linkrouter-handler", "tools/sign", "apps/linkrouter-native-host"]
+members = ["crates/linkrouter-core", "crates/linkrouter-windows", "apps/linkrouter", "apps/linkrouter-engine", "apps/linkrouter-handler", "tools/sign", "apps/linkrouter-native-host", "apps/linkrouter-settings"]
 
 [workspace.package]
 version = "0.1.0"

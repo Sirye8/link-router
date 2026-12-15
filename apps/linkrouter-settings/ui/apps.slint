@@ -1,0 +1,148 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Backend, IntegrationItem } from "backend.slint";
+import { Icons, Icon, Label, Muted, Heading, SectionTitle, Card, Button, Toggle, Badge, Segmented, EmptyState, Divider } from "controls.slint";
+
+component IntegrationCard inherits Card {
+    in property <IntegrationItem> item;
+    property <bool> open: item.id == Backend.expanded-app;
+
+    VerticalLayout {
+        HorizontalLayout {
+            padding: Theme.pad;
+            spacing: 12px;
+            Rectangle {
+                width: 40px;
+                height: 40px;
+                border-radius: 10px;
+                background: item.installed ? Theme.accent-soft : Theme.hover;
+                Icon { glyph: item.id == "spotify" ? "\u{E8D6}" : item.id == "steam" ? Icons.game : item.id == "discord" ? "\u{E8BD}" : item.id == "github" ? "\u{E943}" : item.id == "slack" ? "\u{E8F2}" : item.id == "zoom" ? "\u{E714}" : Icons.apps; color: item.installed ? Theme.accent-on-surface : Theme.text-faint; font-size: 18px; }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Label { text: item.name; font-weight: 600; horizontal-stretch: 0; wrap: no-wrap; }
+                    if item.installed: Badge { text: "Installed"; tone: 1; }
+                    if !item.installed: Badge { text: "Not installed"; tone: 0; }
+                    Rectangle { }
+                }
+                Muted { text: item.installed ? "Opened with " + item.app + " \u{00b7} " + item.categories.length + (item.categories.length == 1 ? " link type" : " link types") : item.publisher + " \u{00b7} " + item.schemes; }
+            }
+            VerticalLayout { alignment: center; HorizontalLayout { spacing: 8px;
+            Button {
+                kind: 2;
+                icon: open ? Icons.up : Icons.down;
+                tooltip: open ? "Hide link types" : "Show link types";
+                clicked => { open = !open; }
+            }
+            Toggle {
+                label: "Open " + item.name + " links in the app";
+                checked: item.enabled;
+                enabled: item.installed || item.enabled;
+                toggled(on) => { Backend.set-app(item.id, on); }
+            }
+            } }
+        }
+        if open: VerticalLayout {
+            Divider { }
+            for cat[i] in item.categories: VerticalLayout {
+                if i > 0: HorizontalLayout { padding-left: 68px; Divider { } }
+                HorizontalLayout {
+                    padding-left: 68px;
+                    padding-right: Theme.pad;
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Label { text: cat.name; horizontal-stretch: 0; wrap: no-wrap; }
+                            Badge {
+                                text: cat.verified == "verified" ? "Verified" : cat.verified == "community" ? "Community" : "Experimental";
+                                tone: cat.verified == "verified" ? 1 : cat.verified == "community" ? 4 : 2;
+                            }
+                            Rectangle { }
+                        }
+                        if cat.example != "": Text { text: cat.example; font-family: Theme.mono-font; font-size: 11.5px; color: Theme.text-muted; overflow: elide; }
+                        if cat.notes != "": Muted { text: cat.notes; }
+                    }
+                    VerticalLayout { alignment: center; Toggle {
+                        label: cat.name;
+                        checked: cat.enabled;
+                        enabled: item.enabled;
+                        toggled(on) => { Backend.set-category(item.id, cat.id, on); }
+                    } }
+                }
+            }
+        }
+    }
+}
+
+export component AppsPage inherits VerticalLayout {
+    padding: 28px;
+    padding-top: 20px;
+    spacing: 16px;
+
+    HorizontalLayout {
+        Heading { text: "Apps"; }
+        Rectangle { }
+        Segmented {
+            items: ["Installed", "Catalog"];
+            current <=> Backend.apps-tab;
+        }
+    }
+
+    if Backend.apps-tab == 0: ScrollView {
+        VerticalLayout {
+            spacing: 10px;
+            alignment: start;
+            Muted { text: "Turn on an app to open its links there instead of the browser. Each kind of link can be turned off on its own."; font-size: Theme.body; }
+            for item in Backend.integrations: VerticalLayout {
+                if item.installed || item.enabled: IntegrationCard { item: item; }
+            }
+            if Backend.apps-installed == 0: EmptyState {
+                icon: Icons.apps;
+                title: "None of the supported apps are installed";
+                text: "See the Catalog tab for what Link Router supports, or send any site to any app with a custom rule.";
+            }
+        }
+    }
+
+    if Backend.apps-tab == 1: ScrollView {
+        VerticalLayout {
+            spacing: 10px;
+            alignment: start;
+            HorizontalLayout {
+                spacing: 8px;
+                Muted { text: "Built-in integrations, catalog " + Backend.catalog-version + ". Updates are signed and checked daily."; font-size: Theme.body; vertical-alignment: center; }
+                Button { icon: Icons.refresh; text: "Scan again"; clicked => { Backend.rescan-apps(); } }
+            }
+            for item in Backend.integrations: IntegrationCard { item: item; }
+
+            SectionTitle { text: "Other apps that open links"; }
+            Muted { text: "These apps register their own kind of link. Send a website to one of them with a custom rule."; }
+            Card {
+                VerticalLayout {
+                    for s[i] in Backend.other-apps: VerticalLayout {
+                        if i > 0: Divider { }
+                        HorizontalLayout {
+                            padding-left: Theme.pad;
+                            padding-right: 8px;
+                            padding-top: 6px;
+                            padding-bottom: 6px;
+                            spacing: 12px;
+                            Text { text: s.scheme + ":"; font-family: Theme.mono-font; font-size: 12px; color: Theme.text; vertical-alignment: center; width: 220px; overflow: elide; }
+                            Label { text: s.app; vertical-alignment: center; wrap: no-wrap; overflow: elide; }
+                            Button { kind: 2; icon: Icons.add; text: "Rule"; tooltip: "New rule that opens links in " + s.app; clicked => { Backend.new-rule-for-scheme(s.scheme); } }
+                        }
+                    }
+                    if Backend.other-apps.length == 0: EmptyState { icon: Icons.search; title: "Nothing found"; text: "Choose Scan again after installing an app."; }
+                }
+            }
+        }
+    }
+}

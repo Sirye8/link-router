@@ -1,0 +1,26 @@
+[package]
+name = "linkrouter-settings"
+description = "Link Router settings"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "linkrouter-settings"
+path = "src/main.rs"
+
+[dependencies]
+linkrouter-core = { path = "../../crates/linkrouter-core" }
+linkrouter-windows = { path = "../../crates/linkrouter-windows" }
+png = "0.17"
+raw-window-handle = "0.6"
+serde_json = "1"
+slint = { version = "1.19", features = ["raw-window-handle-06", "software-renderer-systemfonts"] }
+toml_edit = "0.25"
+url = "2"
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_UI_WindowsAndMessaging", "Win32_UI_Accessibility"] }
+
+[build-dependencies]
+slint-build = "1"
+winresource = "0.1"

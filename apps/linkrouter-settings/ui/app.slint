@@ -1,0 +1,127 @@
+import { Palette } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Backend } from "backend.slint";
+import { Icons, Icon, Muted } from "controls.slint";
+import { HomePage } from "home.slint";
+import { AppsPage } from "apps.slint";
+import { RulesPage, RuleEditor } from "rules.slint";
+import { ActivityPage } from "activity.slint";
+import { SettingsPage } from "settings.slint";
+
+export { Theme, Backend }
+
+component NavItem inherits Rectangle {
+    in property <string> icon;
+    in property <string> text;
+    in property <int> index;
+    property <bool> selected: Backend.page == index;
+    height: 40px;
+    border-radius: 6px;
+    background: selected ? Theme.hover : touch.has-hover ? Theme.hover : transparent;
+    accessible-role: tab;
+    accessible-label: text;
+    accessible-item-selected: selected;
+    animate background { duration: Theme.fast; }
+    Rectangle {
+        x: 0;
+        width: 3px;
+        height: selected ? 16px : 0;
+        y: (parent.height - self.height) / 2;
+        border-radius: 2px;
+        background: Theme.accent;
+        animate height { duration: Theme.normal; easing: ease-out; }
+    }
+    HorizontalLayout {
+        padding-left: 14px;
+        spacing: 12px;
+        Icon { glyph: icon; width: 18px; color: selected ? Theme.accent-on-surface : Theme.text; }
+        Text { text: root.text; font-family: Theme.font; font-size: 14px; font-weight: selected ? 600 : 400; color: Theme.text; vertical-alignment: center; }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { Backend.page = index; } }
+}
+
+export component MainWindow inherits Window {
+    title: "Link Router";
+    icon: @image-url("../../../assets/icon.png");
+    preferred-width: 1080px;
+    preferred-height: 760px;
+    min-width: 820px;
+    min-height: 560px;
+    background: Theme.window-bg;
+    default-font-family: Theme.font;
+    default-font-size: Theme.body;
+
+    // The standard text boxes and lists follow the chosen theme.
+    property <bool> dark: Theme.dark;
+    changed dark => { Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light; }
+    init => { Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light; }
+
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (e.modifiers.control && e.text >= "1" && e.text <= "5") {
+                Backend.page = e.text.to-float() - 1;
+                return accept;
+            }
+            if (e.text == Key.Escape && Backend.editing) {
+                Backend.editing = false;
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    HorizontalLayout {
+        Rectangle {
+            width: 232px;
+            background: Theme.sidebar-bg;
+            VerticalLayout {
+                padding: 12px;
+                padding-top: 18px;
+                spacing: 4px;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-bottom: 14px;
+                    spacing: 10px;
+                    Image { source: @image-url("../../../assets/icon.png"); width: 28px; height: 28px; }
+                    Text { text: "Link Router"; font-family: Theme.display-font; font-size: 16px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                }
+                NavItem { index: 0; icon: Icons.home; text: "Home"; }
+                NavItem { index: 1; icon: Icons.apps; text: "Apps"; }
+                NavItem { index: 2; icon: Icons.rules; text: "Rules"; }
+                NavItem { index: 3; icon: Icons.activity; text: "Activity"; }
+                Rectangle { }
+                NavItem { index: 4; icon: Icons.settings; text: "Settings"; }
+                HorizontalLayout { padding-left: 14px; padding-top: 6px; Muted { text: Backend.engine-running ? "Engine running" : "Engine stopped"; } }
+            }
+        }
+        Rectangle {
+            if Backend.page == 0: HomePage { }
+            if Backend.page == 1: AppsPage { }
+            if Backend.page == 2: RulesPage { }
+            if Backend.page == 3: ActivityPage { }
+            if Backend.page == 4: SettingsPage { }
+        }
+    }
+
+    if Backend.editing: RuleEditor { width: parent.width; height: parent.height; }
+
+    // A short confirmation at the bottom of the window.
+    if Backend.toast != "": Rectangle {
+        y: parent.height - self.height - 24px;
+        x: (parent.width - self.width) / 2 + 116px;
+        width: min(toast-text.preferred-width + 56px, parent.width - 300px);
+        height: toast-text.preferred-height + 22px;
+        border-radius: 8px;
+        background: Theme.dark ? #f2f2f5 : #24252b;
+        drop-shadow-blur: 12px;
+        drop-shadow-color: #00000040;
+        HorizontalLayout {
+            padding: 11px;
+            padding-left: 14px;
+            spacing: 10px;
+            Icon { glyph: Backend.toast-tone == 3 ? Icons.error : Icons.check; width: 16px; color: Backend.toast-tone == 3 ? #f87171 : Theme.dark ? #15803d : #4ade80; }
+            toast-text := Text { text: Backend.toast; color: Theme.dark ? #1b1c21 : #ffffff; wrap: word-wrap; vertical-alignment: center; }
+        }
+    }
+}

@@ -7,7 +7,7 @@ use linkrouter_core::ipc::{Request, Response, VERSION};
 use linkrouter_core::catalog;
 use linkrouter_windows::install::{self, PROGRAMS};
 use linkrouter_windows::launch::{file_version, process_running};
-use linkrouter_windows::signals::{ENGINE_MUTEX, ENGINE_QUIT, Event, SingleInstance};
+use linkrouter_windows::signals::{ENGINE_MUTEX, ENGINE_QUIT, Event, SETTINGS_MUTEX, SETTINGS_QUIT, SingleInstance};
 use linkrouter_windows::{browsers, dispatch, launch, notify, paths, register, registry, setup};
 
 static ICON_PNG: &[u8] = include_bytes!("../../../assets/icon.png");
@@ -17,13 +17,22 @@ fn here() -> Result<PathBuf, String> {
 }
 
 /// Stops the engine without turning routing off, so it can be replaced.
-fn stop_engine_for_update() {
-    if Event::signal(ENGINE_QUIT) {
+fn stop(quit: &str, running: &str) {
+    if Event::signal(quit) {
         let deadline = Instant::now() + Duration::from_secs(3);
-        while SingleInstance::is_held(ENGINE_MUTEX) && Instant::now() < deadline {
+        while SingleInstance::is_held(running) && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(50));
         }
     }
+}
+
+fn stop_engine_for_update() {
+    stop(ENGINE_QUIT, ENGINE_MUTEX);
+}
+
+/// Closes an open Settings window so its program can be replaced or removed.
+fn close_settings() {
+    stop(SETTINGS_QUIT, SETTINGS_MUTEX);
 }
 
 pub fn install(startup: bool) -> Result<(), String> {
@@ -31,6 +40,7 @@ pub fn install(startup: bool) -> Result<(), String> {
     let dir = paths::install_dir();
     std::fs::create_dir_all(&dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
     stop_engine_for_update();
+    close_settings();
     let mut copied = Vec::new();
     for name in PROGRAMS {
         let src = from.join(name);
@@ -106,6 +116,7 @@ pub fn uninstall(remove_settings: bool) -> Result<(), String> {
         let _ = dispatch::ask(Request::SetRouting { enabled: false });
         stop_engine_for_update();
     }
+    close_settings();
     register::unregister()?;
     notify::unregister_app_id()?;
     crate::native_host_uninstall()?;

@@ -1,0 +1,76 @@
+import { ScrollView, LineEdit } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Backend } from "backend.slint";
+import { Icons, Icon, Label, Muted, Heading, Card, Button, Badge, EmptyState, Divider } from "controls.slint";
+
+export component ActivityPage inherits VerticalLayout {
+    padding: 28px;
+    padding-top: 20px;
+    spacing: 16px;
+
+    HorizontalLayout {
+        spacing: 12px;
+        Heading { text: "Activity"; }
+        Rectangle { }
+        search := LineEdit {
+            width: 260px;
+            placeholder-text: "Search links, rules and apps";
+            edited(t) => { Backend.search-history(t); }
+        }
+        Button { text: "Clear history"; icon: Icons.delete; kind: 3; clicked => { Backend.clear-history(); } }
+    }
+    Muted { text: Backend.history-note; font-size: Theme.body; }
+
+    ScrollView {
+        VerticalLayout {
+            alignment: start;
+            spacing: 0px;
+            if Backend.history.length == 0: Card {
+                EmptyState {
+                    icon: Icons.activity;
+                    title: search.text == "" ? "No activity yet" : "Nothing matches";
+                    text: search.text == "" ? "Links Link Router opens are listed here for the days you choose in Settings." : "Try other words.";
+                }
+            }
+            if Backend.history.length > 0: Card {
+                VerticalLayout {
+                    for h[i] in Backend.history: VerticalLayout {
+                        if i == 0 || (i > 0 && Backend.history[i - 1].day != h.day): Rectangle {
+                            height: 32px;
+                            background: Theme.surface-alt;
+                            border-radius: i == 0 ? Theme.radius-large : 0;
+                            Text {
+                                x: Theme.pad;
+                                text: h.day;
+                                font-family: Theme.font;
+                                font-size: 11.5px;
+                                font-weight: 600;
+                                color: Theme.text-muted;
+                                vertical-alignment: center;
+                            }
+                        }
+                        if i > 0 && Backend.history[i - 1].day == h.day: Divider { }
+                        row := HorizontalLayout {
+                            padding-left: Theme.pad;
+                            padding-right: 8px;
+                            padding-top: 8px;
+                            padding-bottom: 8px;
+                            spacing: 12px;
+                            Text { text: h.time; width: 44px; font-family: Theme.font; font-size: Theme.small; color: Theme.text-muted; vertical-alignment: center; }
+                            Icon { glyph: h.ok ? Icons.check : Icons.error; width: 16px; font-size: 13px; color: h.ok ? Theme.ok : Theme.bad; }
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                Text { text: h.link; font-family: Theme.mono-font; font-size: 12px; color: Theme.text; overflow: elide; }
+                                Muted { text: (h.rule != "" ? h.rule + "  \u{00b7}  " : "") + h.detail; wrap: no-wrap; overflow: elide; }
+                            }
+                            VerticalLayout { alignment: center; Badge { text: h.source; tone: 0; } }
+                            Button { kind: 2; icon: Icons.globe; tooltip: h.can-open ? "Open in browser" : "The full link is no longer kept"; enabled: h.can-open; clicked => { Backend.open-history(h.id); } }
+                            Button { kind: 2; icon: Icons.add; tooltip: "Create a rule"; clicked => { Backend.rule-from-history(h.id); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
