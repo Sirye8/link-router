@@ -1,0 +1,300 @@
+//! `linkrouter-native-host`: the bridge between the Brave extension and the
+//! engine. Brave starts it when the extension connects and ends it when the
+//! connection closes, so it holds nothing of its own and never runs the engine
+//! as a child: it starts the engine as a separate process if needed.
+//!
+//! Messages are Chromium native messaging frames: a 4-byte length in this
+//! machine's byte order, then JSON. Only a few kinds of message are accepted,
+//! and none of them can name a program or arguments.
+
+#![windows_subsystem = "windows"]
+
+use std::io::{self, Read, Write};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use linkrouter_core::ipc::{BrowserState, Request, Response, Source};
+use linkrouter_core::state::{PauseChoice, unix_now};
+use linkrouter_core::{Context, Outcome};
+use linkrouter_windows::client::{ANSWER_LIMIT, Engine, START_LIMIT, WORKING_LIMIT};
+use linkrouter_windows::{input, launch, paths, setup};
+use serde::{Deserialize, Serialize};
+
+/// The extension's ID, fixed by the `key` in its manifest.
+pub const EXTENSION_ID: &str = "cldobngabhgdckkngbohlknaeihlblag";
+/// Largest message accepted from the browser.
+const MAX_IN: usize = 64 * 1024;
+
+/// A request from the extension. `req` is echoed in the reply.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Envelope {
+    req: u64,
+    body: In,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+enum In {
+    /// A clicked link, or "Open in desktop application" (`menu`).
+    Route { url: String, bypass: bool, private: bool, menu: bool },
+    Status {},
+    Explain { url: String },
+    Pause { choice: String },
+    Resume {},
+    OpenSettings {},
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum Out {
+    /// Sent when connecting and whenever the engine's state changes.
+    State { connected: bool, state: Option<BrowserState>, error: Option<String> },
+    /// `handled`: the link was opened outside the browser, or deliberately
+    /// skipped. Otherwise the extension lets the click go ahead.
+    Routed { handled: bool, text: String },
+    /// The engine is following a short link; wait longer.
+    Working {},
+    Status { version: String, recent: Vec<String>, links_waiting: usize, config_problem: Option<String> },
+    Explained { display: String, rule: Option<String>, destination: String, opens_app: bool },
+    Done { message: String },
+    Error { message: String },
+}
+
+/// A message to the extension. `req` is 0 for messages nobody asked for.
+#[derive(Debug, Serialize)]
+struct Reply<'a> {
+    req: u64,
+    #[serde(flatten)]
+    body: &'a Out,
+}
+
+type Writer = Arc<Mutex<io::Stdout>>;
+
+fn send(out: &Writer, req: u64, msg: &Out) {
+    let Ok(body) = serde_json::to_vec(&Reply { req, body: msg }) else { return };
+    let mut w = out.lock().unwrap_or_else(|e| e.into_inner());
+    let _ = w.write_all(&(body.len() as u32).to_ne_bytes());
+    let _ = w.write_all(&body);
+    let _ = w.flush();
+}
+
+/// One message from the browser, or `None` when it closed the connection.
+fn read_frame(input: &mut impl Read) -> io::Result<Option<Vec<u8>>> {
+    let mut len = [0u8; 4];
+    match input.read_exact(&mut len) {
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(None),
+        Err(e) => return Err(e),
+    }
+    let len = u32::from_ne_bytes(len) as usize;
+    if len > MAX_IN {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "message too large"));
+    }
+    let mut body = vec![0; len];
+    input.read_exact(&mut body)?;
+    Ok(Some(body))
+}
+
+/// Brave passes the caller's origin as the first argument.
+fn caller_allowed(args: &[String]) -> bool {
+    let expected = format!("chrome-extension://{EXTENSION_ID}/");
+    args.first().is_some_and(|origin| origin == &expected)
+}
+
+fn main() {
+    let log = setup::Log::new(&paths::log_dir(), "native-host");
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if !caller_allowed(&args) {
+        log.write("Refused a connection from an unknown extension.");
+        return;
+    }
+    let out: Writer = Arc::new(Mutex::new(io::stdout()));
+    start_watch(Arc::clone(&out));
+    let mut stdin = io::stdin().lock();
+    loop {
+        let body = match read_frame(&mut stdin) {
+            Ok(Some(b)) => b,
+            Ok(None) => return,
+            Err(e) => {
+                log.write(&format!("Closed the connection: {e}."));
+                return;
+            }
+        };
+        let msg: Envelope = match serde_json::from_slice(&body) {
+            Ok(m) => m,
+            Err(_) => {
+                send(&out, 0, &Out::Error { message: "Unknown message.".into() });
+                continue;
+            }
+        };
+        let out = Arc::clone(&out);
+        // Routing can take a few seconds (short links), so it must not hold up other messages.
+        std::thread::spawn(move || {
+            let reply = handle(msg.body, &|| send(&out, msg.req, &Out::Working {}));
+            send(&out, msg.req, &reply);
+        });
+    }
+}
+
+/// Sends the state when connecting, then each time it changes.
+fn start_watch(out: Writer) {
+    std::thread::spawn(move || {
+        let mut generation = 0;
+        loop {
+            let result = Engine::connect(true).map_err(|e| e.describe()).and_then(|mut engine| {
+                let limit = if engine.started { START_LIMIT } else { ANSWER_LIMIT } + Duration::from_secs(30);
+                engine.ask(Request::WatchBrowserState { generation }, limit)
+            });
+            match result {
+                Ok(Response::BrowserState(state)) => {
+                    if state.generation != generation {
+                        generation = state.generation;
+                        send(&out, 0, &Out::State { connected: true, state: Some(state), error: None });
+                    }
+                }
+                Ok(other) => {
+                    send(&out, 0, &Out::State { connected: false, state: None, error: Some(format!("Unexpected answer: {other:?}")) });
+                    generation = 0;
+                    std::thread::sleep(Duration::from_secs(5));
+                }
+                Err(e) => {
+                    send(&out, 0, &Out::State { connected: false, state: None, error: Some(e) });
+                    generation = 0;
+                    std::thread::sleep(Duration::from_secs(5));
+                }
+            }
+        }
+    });
+}
+
+fn ask(request: Request) -> Result<Response, String> {
+    let mut engine = Engine::connect(true).map_err(|e| e.describe())?;
+    let limit = if engine.started { START_LIMIT } else { ANSWER_LIMIT };
+    engine.ask(request, limit)
+}
+
+fn handle(msg: In, working: &dyn Fn()) -> Out {
+    match msg {
+        In::Route { url, bypass, private, menu } => route(&url, bypass, private, menu, working),
+        In::Status {} => match ask(Request::Status) {
+            Ok(Response::Status(st)) => Out::Status { version: st.version, recent: st.recent, links_waiting: st.links_waiting, config_problem: st.config_problem },
+            Ok(other) => Out::Error { message: format!("Unexpected answer: {other:?}") },
+            Err(e) => Out::Error { message: e },
+        },
+        In::Explain { url } => match ask(Request::Explain { url }) {
+            Ok(Response::Explained { decision }) => {
+                let rule = decision.winner.map(|i| decision.matches[i].name.clone());
+                let (destination, opens_app) = match &decision.outcome {
+                    Outcome::Open(step) => (step.label.clone(), !step.browser),
+                    Outcome::Resolve { .. } => ("the app the short link points to".into(), true),
+                    Outcome::Fallback { reason } => (format!("Brave ({reason})"), false),
+                    other => (format!("{other:?}"), false),
+                };
+                Out::Explained { display: decision.display, rule, destination, opens_app }
+            }
+            Ok(Response::Error { message }) => Out::Error { message },
+            Ok(other) => Out::Error { message: format!("Unexpected answer: {other:?}") },
+            Err(e) => Out::Error { message: e },
+        },
+        In::Pause { choice } => {
+            let Some(choice) = PauseChoice::parse(&choice) else { return Out::Error { message: "Unknown pause length.".into() } };
+            done(ask(Request::Pause { until: Some(choice.until(unix_now(), input::local_offset_secs())) }))
+        }
+        In::Resume {} => done(ask(Request::Pause { until: None })),
+        In::OpenSettings {} => match launch::shell_open("linkrouter:settings") {
+            Ok(()) => Out::Done { message: "Opening Settings.".into() },
+            Err(e) => Out::Error { message: e },
+        },
+    }
+}
+
+fn done(r: Result<Response, String>) -> Out {
+    match r {
+        Ok(Response::Done { message }) => Out::Done { message },
+        Ok(Response::Error { message }) => Out::Error { message },
+        Ok(other) => Out::Error { message: format!("Unexpected answer: {other:?}") },
+        Err(e) => Out::Error { message: e },
+    }
+}
+
+/// Asks the engine about a clicked link. Opens it only if it goes to an app;
+/// links that stay in the browser are handed back so Brave opens them in the
+/// same tab, window and container as it would have.
+fn route(url: &str, bypass: bool, private: bool, menu: bool, working: &dyn Fn()) -> Out {
+    let not_handled = |text: String| Out::Routed { handled: false, text };
+    let mut engine = match Engine::connect(true) {
+        Ok(e) => e,
+        Err(why) => return not_handled(why.describe()),
+    };
+    let ctx = Context { bypass, private, ..Context::default() };
+    let source = if menu { Source::CommandLine } else { Source::Brave };
+    if let Err(e) = engine.send(Request::Route { url: url.to_owned(), ctx, source }) {
+        return not_handled(e);
+    }
+    let mut limit = if engine.started { START_LIMIT } else { ANSWER_LIMIT };
+    loop {
+        match engine.receive(limit) {
+            Ok(Response::Working { .. }) => {
+                limit = WORKING_LIMIT;
+                working();
+            }
+            Ok(Response::Route { id: rid, decision }) => {
+                let to_app = matches!(&decision.outcome, Outcome::Open(step) if !step.browser);
+                if !to_app {
+                    let _ = engine.send(Request::Report { id: rid, ok: true, used_fallback: false, text: "Left to Brave.".into() });
+                    return not_handled("Opens in Brave.".into());
+                }
+                let result = launch::execute(&decision);
+                let (ok, used_fallback, text) = match &result {
+                    Ok(r) => (true, r.used_fallback, r.text.clone()),
+                    Err(e) => (false, true, e.clone()),
+                };
+                let _ = engine.send(Request::Report { id: rid, ok, used_fallback, text: text.clone() });
+                return Out::Routed { handled: ok, text };
+            }
+            Ok(Response::Skip { reason }) => return Out::Routed { handled: true, text: reason },
+            Ok(Response::Error { message }) => return not_handled(message),
+            Ok(other) => return not_handled(format!("Unexpected answer: {other:?}")),
+            Err(e) => return not_handled(format!("The engine {e}.")),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frames_round_trip_and_large_ones_are_refused() {
+        let body = br#"{"req":3,"body":{"type":"status"}}"#;
+        let mut data = (body.len() as u32).to_ne_bytes().to_vec();
+        data.extend_from_slice(body);
+        let frame = read_frame(&mut &data[..]).unwrap().unwrap();
+        let env: Envelope = serde_json::from_slice(&frame).unwrap();
+        assert!(env.req == 3 && matches!(env.body, In::Status {}));
+        assert!(read_frame(&mut &[][..]).unwrap().is_none());
+        let big = ((MAX_IN + 1) as u32).to_ne_bytes();
+        assert!(read_frame(&mut &big[..]).is_err());
+    }
+
+    #[test]
+    fn only_known_messages_are_accepted() {
+        assert!(serde_json::from_str::<In>(r#"{"type":"run","program":"cmd.exe"}"#).is_err());
+        assert!(serde_json::from_str::<In>(r#"{"type":"resume","extra":1}"#).is_err());
+        assert!(serde_json::from_str::<In>(r#"{"type":"route","url":"https://a.b","bypass":false,"private":false,"menu":false}"#).is_ok());
+    }
+
+    #[test]
+    fn replies_carry_the_request_number() {
+        let json = serde_json::to_string(&Reply { req: 7, body: &Out::Routed { handled: true, text: "Sent".into() } }).unwrap();
+        assert_eq!(json, r#"{"req":7,"type":"routed","handled":true,"text":"Sent"}"#);
+    }
+
+    #[test]
+    fn only_our_extension_may_connect() {
+        assert!(caller_allowed(&[format!("chrome-extension://{EXTENSION_ID}/")]));
+        assert!(!caller_allowed(&["chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/".into()]));
+        assert!(!caller_allowed(&[]));
+    }
+}

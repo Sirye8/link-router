@@ -467,6 +467,7 @@ version = "0.1.0"
 dependencies = [
  "linkrouter-core",
  "linkrouter-windows",
+ "serde_json",
  "winresource",
 ]
 
@@ -503,6 +504,17 @@ version = "0.1.0"
 dependencies = [
  "linkrouter-core",
  "linkrouter-windows",
+ "winresource",
+]
+
+[[package]]
+name = "linkrouter-native-host"
+version = "0.1.0"
+dependencies = [
+ "linkrouter-core",
+ "linkrouter-windows",
+ "serde",
+ "serde_json",
  "winresource",
 ]
 

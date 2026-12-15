@@ -1,0 +1,20 @@
+[package]
+name = "linkrouter-native-host"
+description = "Link Router helper that connects the Brave extension to the engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "linkrouter-native-host"
+path = "src/main.rs"
+
+[dependencies]
+linkrouter-core = { path = "../../crates/linkrouter-core" }
+linkrouter-windows = { path = "../../crates/linkrouter-windows" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[build-dependencies]
+winresource = "0.1"
