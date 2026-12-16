@@ -6,8 +6,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-linkrouter-core = { version = "1.0.0", path = "../../crates/linkrouter-core" }
-linkrouter-windows = { version = "1.0.0", path = "../../crates/linkrouter-windows" }
+linkrouter-core = { version = "1.1.0", path = "../../crates/linkrouter-core" }
+linkrouter-windows = { version = "1.1.0", path = "../../crates/linkrouter-windows" }
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde_json = "1"
 ureq = "3"
