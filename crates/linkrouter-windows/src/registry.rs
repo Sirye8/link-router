@@ -4,7 +4,7 @@ use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::{ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS};
 use windows_sys::Win32::System::Registry::{
-    HKEY, HKEY_CLASSES_ROOT, KEY_READ, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey, RegCreateKeyExW,
+    HKEY, HKEY_CLASSES_ROOT, KEY_READ, KEY_WRITE, REG_DWORD, REG_OPTION_NON_VOLATILE, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey, RegCreateKeyExW,
     RegDeleteKeyValueW, RegDeleteTreeW, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
 };
 
@@ -117,6 +117,26 @@ pub fn set_string(root: Root, path: &str, name: Option<&str>, value: &str) -> Re
             return Err(format!("cannot create {path}: {}", std::io::Error::from_raw_os_error(status as i32)));
         }
         let status = RegSetValueExW(key, name_w.as_ref().map_or(null(), |n| n.as_ptr()), 0, REG_SZ, value_w.as_ptr().cast(), (value_w.len() * 2) as u32);
+        RegCloseKey(key);
+        if status != 0 {
+            return Err(format!("cannot write {path}: {}", std::io::Error::from_raw_os_error(status as i32)));
+        }
+    }
+    Ok(())
+}
+
+/// Sets a number value, creating the key if needed.
+pub fn set_dword(root: Root, path: &str, name: &str, value: u32) -> Result<(), String> {
+    let path_w = wide(path)?;
+    let name_w = wide(name)?;
+    let mut key: HKEY = null_mut();
+    // SAFETY: strings are null-terminated; the key is closed below.
+    unsafe {
+        let status = RegCreateKeyExW(root.handle(), path_w.as_ptr(), 0, null(), REG_OPTION_NON_VOLATILE, KEY_WRITE, null(), &mut key, null_mut());
+        if status != 0 {
+            return Err(format!("cannot create {path}: {}", std::io::Error::from_raw_os_error(status as i32)));
+        }
+        let status = RegSetValueExW(key, name_w.as_ptr(), 0, REG_DWORD, (&value as *const u32).cast(), 4);
         RegCloseKey(key);
         if status != 0 {
             return Err(format!("cannot write {path}: {}", std::io::Error::from_raw_os_error(status as i32)));
