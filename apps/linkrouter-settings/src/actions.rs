@@ -58,6 +58,7 @@ pub enum Act {
     ExportDiagnostics,
     ClearCache,
     ResetConfig,
+    Uninstall,
 }
 
 fn ask(request: Request) -> Result<String, String> {
@@ -335,6 +336,13 @@ fn run(p: &mut Panel, act: Act, h: HWND) {
             p.other = data::other_apps(true);
             p.say("Caches cleared.", false);
         }
+        Act::Uninstall => match std::env::current_exe().map(|exe| std::process::Command::new(exe).arg("--uninstall").spawn()) {
+            // SAFETY: closes our own window; the remove window takes over.
+            Ok(Ok(_)) => unsafe {
+                let _ = PostMessageW(Some(h), WM_CLOSE, Default::default(), Default::default());
+            },
+            _ => p.say("The remove window could not be opened.", true),
+        },
         Act::ResetConfig => {
             let found = linkrouter_windows::browsers::installed();
             let r = match linkrouter_windows::browsers::preferred(&found) {

@@ -290,6 +290,9 @@ impl Panel {
         if f.button("Start over", about, label, Kind::Danger) && self.confirm(id) {
             acts.push(Act::ResetConfig);
         }
+        if f.button("Remove Link Router", "Takes it off this PC. You choose whether its settings stay.", "Remove", Kind::Danger) {
+            acts.push(Act::Uninstall);
+        }
         self.acts.extend(acts);
     }
 
