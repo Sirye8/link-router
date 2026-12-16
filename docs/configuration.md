@@ -45,8 +45,9 @@ enabled = false                      # turn one category off
 open = { uri = "spotify:album:{id}" }  # changing a category makes it an edited app rule
 ```
 
-Steam and Discord start off because their addresses come from community sources
-and have not been tested on this PC yet.
+Steam and Discord were off by default before 1.3. If your config.toml still has
+`enabled = false` under `[apps.steam]` or `[apps.discord]`, turn them on in
+**Apps** or change it to `true`.
 
 ## Your own rules
 

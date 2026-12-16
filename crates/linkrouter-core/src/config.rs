@@ -142,11 +142,10 @@ pub fn default_config_text(browsers: &[FoundBrowser], fallback: &str) -> String 
          #   enabled = false\n\
          [apps.spotify]\n\
          enabled = true\n\n\
-         # Steam and Discord mappings are not yet tested on this PC, so they start off.\n\
          [apps.steam]\n\
-         enabled = false\n\n\
+         enabled = true\n\n\
          [apps.discord]\n\
-         enabled = false\n\n\
+         enabled = true\n\n\
          # Your own rules. They are checked before every app rule, from top to\n\
          # bottom, and the first one that matches wins. Example:\n\
          #\n\

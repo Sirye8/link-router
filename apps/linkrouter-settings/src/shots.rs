@@ -87,8 +87,8 @@ fn demo(p: &mut Panel) {
                 "Valve",
                 "steam",
                 vec![
-                    cat("store", "Store pages", "Community", "https://store.steampowered.com/app/1145360", true),
-                    cat("community", "Community, profiles and workshop", "Community", "https://steamcommunity.com/id/\u{2026}", true),
+                    cat("store", "Store pages", "Verified", "https://store.steampowered.com/app/1145360", true),
+                    cat("community", "Community, profiles and workshop", "Verified", "https://steamcommunity.com/id/\u{2026}", true),
                 ],
             ),
             app(
@@ -97,8 +97,8 @@ fn demo(p: &mut Panel) {
                 "Discord Inc.",
                 "discord",
                 vec![
-                    cat("invite", "Server invitations", "Community", "https://discord.gg/\u{2026}", true),
-                    cat("channel", "Channels and messages", "Community", "https://discord.com/channels/\u{2026}", true),
+                    cat("invite", "Server invitations", "Verified", "https://discord.gg/\u{2026}", true),
+                    cat("channel", "Channels and messages", "Verified", "https://discord.com/channels/\u{2026}", true),
                 ],
             ),
         ],
