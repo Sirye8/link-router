@@ -7,7 +7,7 @@
 # Every [[...test]] is run by `cargo test` and by `linkrouter check`.
 
 schema = 1
-version = "2026.12.15"
+version = "2026.12.16"
 
 [[integration]]
 id = "spotify"
@@ -90,6 +90,46 @@ url = "https://open.spotify.com/show/2MAi0BvDc6GTFvKFPXnkCL"
 expect = "spotify:show:2MAi0BvDc6GTFvKFPXnkCL"
 
 [[integration.category]]
+id = "audiobook"
+name = "Audiobooks"
+verification = "documented"
+default_enabled = true
+match = { hosts = ["open.spotify.com"], path_regex = '^/(?:intl-[a-z]{2,3}(?:-[a-z]{2,4})?/)?audiobook/(?<id>[A-Za-z0-9]{22})/?$' }
+open = { uri = "spotify:audiobook:{id}" }
+[[integration.category.test]]
+url = "https://open.spotify.com/audiobook/7iHfbu1YPACw6oZPAFJtqe?si=x"
+expect = "spotify:audiobook:7iHfbu1YPACw6oZPAFJtqe"
+
+[[integration.category]]
+id = "user-playlist"
+name = "Playlists in older links"
+verification = "documented"
+default_enabled = true
+notes = "Older share links put the owner before the playlist: /user/<name>/playlist/<id>."
+match = { hosts = ["open.spotify.com"], path_regex = '^/(?:intl-[a-z]{2,3}(?:-[a-z]{2,4})?/)?user/[A-Za-z0-9._-]{1,64}/playlist/(?<id>[A-Za-z0-9]{22})/?$' }
+open = { uri = "spotify:playlist:{id}" }
+[[integration.category.test]]
+url = "https://open.spotify.com/user/spotify/playlist/37i9dQZF1DXcBWIGoYBM5M"
+expect = "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M"
+
+[[integration.category]]
+id = "user"
+name = "Profiles"
+verification = "documented"
+default_enabled = true
+match = { hosts = ["open.spotify.com"], path_regex = '^/(?:intl-[a-z]{2,3}(?:-[a-z]{2,4})?/)?user/(?<user>[A-Za-z0-9._-]{1,64})/?$' }
+open = { uri = "spotify:user:{user}" }
+[[integration.category.test]]
+url = "https://open.spotify.com/user/zp6lslfp6ptg7sozxetbjvpmb?si=abc"
+expect = "spotify:user:zp6lslfp6ptg7sozxetbjvpmb"
+[[integration.category.test]]
+url = "https://open.spotify.com/intl-de/user/spotify"
+expect = "spotify:user:spotify"
+[[integration.category.test]]
+url = "https://open.spotify.com/user/a%22b"
+expect = "browser"
+
+[[integration.category]]
 id = "jam"
 name = "Jam invitations"
 verification = "verified"
@@ -136,7 +176,7 @@ max_bytes = 262144
 regex = '(?:open\.spotify\.com/(?:intl-[a-z]{2,3}(?:-[a-zA-Z]{2,4})?/)?socialsession/|spotify://socialsession/|spotify:socialsession:)(?<token>[A-Za-z0-9]{10,64})'
 url = "https://open.spotify.com/socialsession/{token}"
 [[resolver.extract]]
-regex = 'open\.spotify\.com/(?:intl-[a-z]{2,3}(?:-[a-zA-Z]{2,4})?/)?(?<kind>track|album|artist|playlist|episode|show)/(?<id>[A-Za-z0-9]{22})'
+regex = 'open\.spotify\.com/(?:intl-[a-z]{2,3}(?:-[a-zA-Z]{2,4})?/)?(?<kind>track|album|artist|playlist|episode|show|audiobook)/(?<id>[A-Za-z0-9]{22})'
 url = "https://open.spotify.com/{kind}/{id}"
 
 [[integration]]
@@ -145,14 +185,20 @@ name = "Steam"
 publisher = "Valve"
 website = "https://store.steampowered.com"
 schemes = ["steam"]
-sources = ["https://developer.valvesoftware.com/wiki/Steam_browser_protocol"]
+sources = [
+  "https://developer.valvesoftware.com/wiki/Steam_browser_protocol",
+  "Steam client, tested on the author's PC (16 December 2026)",
+]
 
 [[integration.category]]
 id = "store"
 name = "Store pages"
-verification = "community"
+verification = "verified"
 default_enabled = true
-notes = "Sources disagree on whether steam://openurl opens the Steam client or the default browser. Test before relying on it."
+notes = """
+Tested on 16 December 2026: steam://openurl opened store pages inside the Steam
+client, not in the browser, even though Valve's wiki still says otherwise.
+s.team short links are left to the browser because Steam ignored them."""
 match = { hosts = ["store.steampowered.com"] }
 open = { uri = "steam://openurl/{url}" }
 [[integration.category.test]]
@@ -162,7 +208,8 @@ expect = "steam://openurl/https://store.steampowered.com/app/620/Portal_2/"
 [[integration.category]]
 id = "community"
 name = "Community, profiles and workshop"
-verification = "community"
+verification = "verified"
+notes = "Tested on 16 December 2026: a profile opened on the Community tab of the Steam client."
 default_enabled = true
 match = { hosts = ["steamcommunity.com"] }
 open = { uri = "steam://openurl/{url}" }
@@ -176,12 +223,16 @@ name = "Discord"
 publisher = "Discord Inc."
 website = "https://discord.com"
 schemes = ["discord"]
-sources = ["Community knowledge; Discord does not document its desktop addresses."]
+sources = [
+  "Community knowledge; Discord does not document its desktop addresses.",
+  "Discord desktop client, tested on the author's PC (16 December 2026)",
+]
 
 [[integration.category]]
 id = "invite"
 name = "Server invitations"
-verification = "community"
+verification = "verified"
+notes = "Tested on 16 December 2026: Discord showed its own invite window (a made-up code, so it said the invite was invalid)."
 default_enabled = true
 match = { hosts = ["discord.gg", "discord.com", "www.discord.com", "ptb.discord.com", "canary.discord.com", "discordapp.com", "www.discordapp.com"], url_regex = '^https://(?:discord\.gg/|(?:www\.|ptb\.|canary\.)?discord(?:app)?\.com/invite/)(?<code>[A-Za-z0-9-]{2,64})/?(?:[?#].*)?$' }
 open = { uri = "discord://-/invite/{code}" }
@@ -195,7 +246,8 @@ expect = "discord://-/invite/abc123"
 [[integration.category]]
 id = "channel"
 name = "Channels and messages"
-verification = "community"
+verification = "verified"
+notes = "Tested on 16 December 2026 with discord://-/channels/@me, which opened direct messages."
 default_enabled = true
 match = { hosts = ["discord.com", "www.discord.com", "ptb.discord.com", "canary.discord.com", "discordapp.com"], path_regex = '^/channels/(?<rest>(?:@me|[0-9]{15,25})/[0-9]{15,25}(?:/[0-9]{15,25})?)/?$' }
 open = { uri = "discord://-/channels/{rest}" }
@@ -208,6 +260,34 @@ expect = "discord://-/channels/@me/234567890123456789"
 [[integration.category.test]]
 url = "https://discord.com/login"
 expect = "browser"
+
+[[integration.category]]
+id = "user"
+name = "Profiles"
+verification = "verified"
+default_enabled = true
+notes = "Tested on 16 December 2026: opened the profile window in Discord."
+match = { hosts = ["discord.com", "www.discord.com", "ptb.discord.com", "canary.discord.com", "discordapp.com"], path_regex = '^/users/(?<id>[0-9]{15,25})/?$' }
+open = { uri = "discord://-/users/{id}" }
+[[integration.category.test]]
+url = "https://discord.com/users/643945264868098049"
+expect = "discord://-/users/643945264868098049"
+
+[[integration.category]]
+id = "gift"
+name = "Gift links"
+verification = "verified"
+default_enabled = true
+sensitive = true
+notes = "Tested on 16 December 2026 with a made-up code: Discord showed its own gift page. Nothing is redeemed without a click."
+match = { hosts = ["discord.gift", "discord.com", "www.discord.com", "discordapp.com"], url_regex = '^https://(?:discord\.gift/|(?:www\.)?discord(?:app)?\.com/gifts/)(?<code>[A-Za-z0-9]{8,32})/?(?:[?#].*)?$' }
+open = { uri = "discord://-/gifts/{code}" }
+[[integration.category.test]]
+url = "https://discord.gift/AbCdEfGh12345678"
+expect = "discord://-/gifts/AbCdEfGh12345678"
+[[integration.category.test]]
+url = "https://discord.com/gifts/AbCdEfGh12345678"
+expect = "discord://-/gifts/AbCdEfGh12345678"
 
 # Removed by "tracking cleanup" when it is on. Matching always uses the
 # original link, and only these names are removed.
