@@ -73,11 +73,7 @@ pub fn install(startup: bool) -> Result<(), String> {
     if let Some(host) = crate::native_host_install(&dir)? {
         println!("{host}");
     }
-    std::process::Command::new(dir.join("linkrouter-engine.exe"))
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
+    linkrouter_windows::client::spawn_detached(&mut std::process::Command::new(dir.join("linkrouter-engine.exe")))
         .map_err(|e| format!("Could not start the engine: {e}"))?;
 
     println!("Installed Link Router {VERSION} in {}", dir.display());

@@ -50,7 +50,7 @@ fn run_action(action: &str) -> Result<(), String> {
     match action {
         "settings" => {
             let exe = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("linkrouter-engine.exe");
-            std::process::Command::new(exe).spawn().map(drop).map_err(|e| e.to_string())
+            linkrouter_windows::client::spawn_detached(&mut std::process::Command::new(exe)).map(drop).map_err(|e| e.to_string())
         }
         "default-apps" => launch::shell_open(&default_apps_page()),
         "last-link" => dispatch::ask_and_launch(Request::LastLink).map(drop),

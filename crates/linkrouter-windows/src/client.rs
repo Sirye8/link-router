@@ -118,20 +118,30 @@ impl Engine {
     }
 }
 
+/// Starts a program that outlives this one, such as the engine.
+///
+/// It gets no console handles. Windows also hands a new process every
+/// inheritable handle of its parent, so this program's own standard handles are
+/// made non-inheritable first: if they are a pipe that a caller reads to its
+/// end (a script running `linkrouter install`, say), the engine would keep that
+/// pipe open and the caller would wait forever.
+pub fn spawn_detached(cmd: &mut std::process::Command) -> std::io::Result<std::process::Child> {
+    use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
+    use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE};
+    for which in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+        // SAFETY: GetStdHandle has no preconditions; a null or invalid handle
+        // only makes SetHandleInformation fail, which is harmless here.
+        unsafe { SetHandleInformation(GetStdHandle(which), HANDLE_FLAG_INHERIT, 0) };
+    }
+    cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn()
+}
+
 /// Starts the engine next to this program.
 pub fn spawn_engine(args: &[&str]) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("linkrouter-engine.exe");
     if !exe.is_file() {
         return Err(format!("{} is missing", exe.display()));
     }
-    // No inherited console handles: the engine outlives whoever started it,
-    // and an inherited pipe would keep that caller's output open forever.
-    std::process::Command::new(&exe)
-        .args(args)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .map(drop)
+    spawn_detached(std::process::Command::new(&exe).args(args)).map(drop)
         .map_err(|e| format!("could not start the engine: {e}"))
 }
