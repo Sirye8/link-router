@@ -142,6 +142,5 @@ pub fn spawn_engine(args: &[&str]) -> Result<(), String> {
     if !exe.is_file() {
         return Err(format!("{} is missing", exe.display()));
     }
-    spawn_detached(std::process::Command::new(&exe).args(args)).map(drop)
-        .map_err(|e| format!("could not start the engine: {e}"))
+    spawn_detached(std::process::Command::new(&exe).args(args)).map(drop).map_err(|e| format!("could not start the engine: {e}"))
 }
