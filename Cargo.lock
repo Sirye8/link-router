@@ -591,7 +591,9 @@ dependencies = [
 name = "linkrouter-setup"
 version = "1.2.0"
 dependencies = [
- "windows-sys 0.101.0",
+ "linkrouter-ui",
+ "linkrouter-windows",
+ "windows",
  "winresource",
 ]
 
