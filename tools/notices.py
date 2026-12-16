@@ -75,7 +75,9 @@ def standard_texts(packages, out_dir):
     folder.mkdir()
     (folder / "MIT.txt").write_text(MIT_TEXT, encoding="utf-8", newline="\n")
     for spdx, (crate, file) in STANDARD.items():
-        src = next(pathlib.Path(p["manifest_path"]).parent / file for p in packages if p["name"] == crate)
+        src = next((pathlib.Path(p["manifest_path"]).parent / file for p in packages if p["name"] == crate), None)
+        if src is None or not any(spdx in (p.get("license") or "") for p in packages):
+            continue
         (folder / f"{spdx}.txt").write_text(src.read_text(encoding="utf-8").replace("\r\n", "\n"), encoding="utf-8", newline="\n")
 
 
@@ -124,8 +126,9 @@ def main():
         "Link Router is free software under the GNU General Public License,",
         "version 3 or later. See LICENSE.",
         "",
-        "The Settings window uses Slint (https://slint.dev), used here under the",
-        "GNU General Public License version 3.",
+        "The drawing, controls and setup window in crates/linkrouter-ui come from",
+        "Hookshot (https://github.com/Sirye8/hookshot), by the same author, who",
+        "licenses them here under the GNU General Public License, version 3 or later.",
         "",
         "The programs include the Rust crates below. Each crate's licence text,",
         "with its copyright notices, is in licenses/LICENSE-<crate>.",
