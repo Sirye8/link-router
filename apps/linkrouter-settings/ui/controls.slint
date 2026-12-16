@@ -136,17 +136,18 @@ export component Button inherits Rectangle {
             vertical-alignment: center;
         }
     }
-    touch := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
+    // Under the click area, so a mouse click reaches the button the first time.
     focus := FocusScope {
         enabled: root.enabled;
         key-pressed(e) => {
             if (e.text == " " || e.text == "\n") { root.clicked(); return accept; }
             return reject;
         }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
     }
     if tooltip != "" && touch.has-hover: Rectangle {
         y: parent.height + 4px;
@@ -190,17 +191,18 @@ export component Toggle inherits Rectangle {
         background: checked ? Theme.accent-text : Theme.text-muted;
         animate x, width { duration: Theme.fast; easing: ease-out; }
     }
-    touch := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: pointer;
-        clicked => { root.checked = !root.checked; root.toggled(root.checked); }
-    }
+    // Under the click area, so a mouse click reaches the switch the first time.
     focus := FocusScope {
         enabled: root.enabled;
         key-pressed(e) => {
             if (e.text == " ") { root.checked = !root.checked; root.toggled(root.checked); return accept; }
             return reject;
         }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.checked = !root.checked; root.toggled(root.checked); }
     }
 }
 
