@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Link Router",
-  "version": "1.1",
+  "version": "1.2",
   "description": "Opens links clicked in Brave, Chrome or Edge in the right Windows app, using the rules of the Link Router desktop app.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtsfJzXIpdtDTSqMyy9HYsoctyNaUtQUPai1I+kgm0hEpdmQIPCraMOMAx1u1JeU7Wn37pM3Y/Ku87ouvTRssSO/ewcYy/Tt4yoBX8MkkgCWKMSvcUozrpm8ZxKzSNsWcilWr+6SRtVLEJWvRNy3tI6zv/W9y/r/DSi5hGxemZ4+P4sGV1ujDjoFALnVcz4ds8vCmvZihZUE7xHFarWY+Wt5dCNmD3gu6aUh8MN62Y+jSpOBylqvnz2kco6sz25ZzBuMU8E40t4hix6LE3TwNxxuVrtV82t2m5KeOeoiwsNv+mme5+uOY4ZLIlSabPzTpCm241huVfZ6c0QnoPbwZlQIDAQAB",
   "minimum_chrome_version": "120",
