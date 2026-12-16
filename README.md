@@ -56,7 +56,7 @@ clicked inside web pages.
   switch, and catalog updates are accepted only when signed.
 - **Light.** The background engine uses about 3 MB of memory, does nothing
   between links and routes one in about 20 ms. The Settings window draws itself
-  with Direct2D, the same way [Hookshot](https://github.com/Sirye8/hookshot) does, and uses no CPU while it sits open.
+  with Direct2D, like [Hookshot](https://github.com/Sirye8/hookshot) does, and uses no CPU while it sits open.
   Pause routing for 15 minutes, an hour or until tomorrow from the tray.
 - **Looks like Windows.** Mica or Acrylic behind the window, nine themes, your
   Windows accent colour or your own, and a compact layout if you want more on
