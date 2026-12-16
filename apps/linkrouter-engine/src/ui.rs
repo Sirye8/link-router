@@ -371,7 +371,7 @@ fn show_menu(app: &mut App) {
         add(menu, MF_STRING | grey, CMD_ACTIVITY, "Recent activity");
         add(menu, MF_STRING | grey, CMD_APPS, "Manage applications");
         add(menu, MF_STRING | grey, CMD_RULES, "Manage rules");
-        add(menu, MF_STRING | grey, CMD_BRAVE, "Check Brave connection");
+        add(menu, MF_STRING | grey, CMD_BRAVE, "Check browser extension");
         add(menu, MF_STRING | grey, CMD_UPDATES, "Check integration updates");
         add(menu, MF_SEPARATOR, 0, "");
         add(menu, MF_STRING, CMD_HIDE_ICON, "Hide tray icon");

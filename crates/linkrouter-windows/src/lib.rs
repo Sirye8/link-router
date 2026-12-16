@@ -3,11 +3,11 @@
 
 #![cfg(windows)]
 
-pub mod brave;
 pub mod browsers;
 pub mod client;
 pub mod discovery;
 pub mod dispatch;
+pub mod extension;
 pub mod input;
 pub mod install;
 pub mod launch;

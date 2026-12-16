@@ -176,7 +176,7 @@ pub fn register_here() -> Result<(), String> {
 pub fn unregister() -> Result<(), String> {
     register::unregister()?;
     crate::native_host_uninstall()?;
-    println!("Removed the web link handler registration, the Brave helper and the startup entry.");
+    println!("Removed the web link handler registration, the extension helper and the startup entry.");
     Ok(())
 }
 
@@ -280,7 +280,7 @@ pub fn doctor() -> Result<(), String> {
         r.warn(
             "default for web links",
             &format!(
-                "{} (only links clicked in Brave are routed; run `linkrouter default` to change)",
+                "{} (only links clicked in a browser with the extension are routed; run `linkrouter default` to change)",
                 register::current_default().unwrap_or_else(|| "unknown".into())
             ),
         );
@@ -311,15 +311,19 @@ pub fn doctor() -> Result<(), String> {
         }
     }
 
-    println!("\nBrave");
+    println!("\nBrowsers");
     let found = browsers::installed();
+    for b in found.iter().filter(|b| b.id == "chrome" || b.id == "edge") {
+        r.ok(&b.name, "installed; the extension works here too");
+    }
     match found.iter().find(|b| b.id == "brave") {
         Some(b) => match file_version(Path::new(&b.path)) {
             Some([_, major, minor, patch]) if (major, minor) >= (1, 95) => r.ok("Brave", &format!("{major}.{minor}.{patch}, containers supported")),
             Some([_, major, minor, patch]) => r.warn("Brave", &format!("{major}.{minor}.{patch}; container rules need 1.95 or newer")),
             None => r.warn("Brave", "version unknown"),
         },
-        None => r.warn("Brave", "not installed; links clicked in other apps still work"),
+        None if found.iter().any(|b| b.id == "chrome" || b.id == "edge") => {}
+        None => r.warn("Browsers", "no Brave, Chrome or Edge; links clicked in other apps still work"),
     }
     if let Ok((cfg, _)) = &loaded {
         let mut checked = std::collections::HashSet::new();

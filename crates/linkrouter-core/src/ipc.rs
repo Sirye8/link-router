@@ -24,8 +24,10 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub enum Source {
     /// Clicked in another application and passed on by Windows.
     Windows,
-    /// Clicked in Brave and passed on by the extension.
-    Brave,
+    /// Clicked in a browser (Brave, Chrome or Edge) and passed on by the extension.
+    /// Saved as "brave" before version 1.1.
+    #[serde(alias = "brave")]
+    Extension,
     /// Opened from the clipboard.
     Clipboard,
     /// `linkrouter open`.
@@ -247,5 +249,11 @@ mod tests {
         let mut frame = (body.len() as u32).to_le_bytes().to_vec();
         frame.extend_from_slice(body);
         assert!(read_message::<_, Envelope<Request>>(&mut frame.as_slice()).is_err());
+    }
+
+    #[test]
+    fn clicks_saved_by_version_1_0_still_read() {
+        assert_eq!(serde_json::from_str::<Source>("\"brave\"").unwrap(), Source::Extension);
+        assert_eq!(serde_json::to_string(&Source::Extension).unwrap(), "\"extension\"");
     }
 }

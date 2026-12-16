@@ -1,6 +1,6 @@
-//! `linkrouter-native-host`: the bridge between the Brave extension and the
-//! engine. Brave starts it when the extension connects and ends it when the
-//! connection closes, so it holds nothing of its own and never runs the engine
+//! `linkrouter-native-host`: the bridge between the browser extension and the
+//! engine. Brave, Chrome or Edge starts it when the extension connects and
+//! ends it when the connection closes, so it holds nothing of its own and never runs the engine
 //! as a child: it starts the engine as a separate process if needed.
 //!
 //! Messages are Chromium native messaging frames: a 4-byte length in this
@@ -10,18 +10,40 @@
 #![windows_subsystem = "windows"]
 
 use std::io::{self, Read, Write};
-use std::sync::{Arc, Mutex};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use linkrouter_core::ipc::{BrowserState, Request, Response, Source};
 use linkrouter_core::state::{PauseChoice, unix_now};
-use linkrouter_core::{Context, Outcome};
+use linkrouter_core::{Context, Outcome, Plan, Step};
 use linkrouter_windows::client::{ANSWER_LIMIT, Engine, START_LIMIT, WORKING_LIMIT};
+use linkrouter_windows::extension::{Browser, calling_browser};
 use linkrouter_windows::{input, launch, paths, setup};
 use serde::{Deserialize, Serialize};
 
 /// The extension's ID, fixed by the `key` in its manifest.
 pub const EXTENSION_ID: &str = "cldobngabhgdckkngbohlknaeihlblag";
+/// The browser that started this helper, found once.
+static CALLER: OnceLock<Option<(&'static Browser, PathBuf)>> = OnceLock::new();
+
+fn caller_name() -> &'static str {
+    CALLER.get_or_init(calling_browser).as_ref().map_or("the browser", |(b, _)| b.name)
+}
+
+/// True if the step would open the link in the browser it was clicked in. Such
+/// links are handed back, so the browser opens them in the same tab and
+/// profile. A step to another browser is carried out instead. If the calling
+/// browser is unknown, every browser step counts as this one, as before 1.1.
+fn stays_here(step: &Step) -> bool {
+    if !step.browser {
+        return false;
+    }
+    let (Some((_, here)), Plan::Run { program, .. }) = (CALLER.get_or_init(calling_browser), &step.plan) else { return true };
+    let same = |a: &std::path::Path, b: &std::path::Path| a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy());
+    same(program, here) || program.file_name().zip(here.file_name()).is_some_and(|(a, b)| same(a.as_ref(), b.as_ref()))
+}
+
 /// Largest message accepted from the browser.
 const MAX_IN: usize = 64 * 1024;
 
@@ -218,9 +240,9 @@ fn handle(msg: In, working: &dyn Fn()) -> Out {
             Ok(Response::Explained { decision }) => {
                 let rule = decision.winner.map(|i| decision.matches[i].name.clone());
                 let (destination, opens_app) = match &decision.outcome {
-                    Outcome::Open(step) => (step.label.clone(), !step.browser),
+                    Outcome::Open(step) => (step.label.clone(), !stays_here(step)),
                     Outcome::Resolve { .. } => ("the app the short link points to".into(), true),
-                    Outcome::Fallback { reason } => (format!("Brave ({reason})"), false),
+                    Outcome::Fallback { reason } => (format!("{} ({reason})", caller_name()), false),
                     other => (format!("{other:?}"), false),
                 };
                 Out::Explained { display: decision.display, rule, destination, opens_app }
@@ -251,7 +273,7 @@ fn done(r: Result<Response, String>) -> Out {
 }
 
 /// Asks the engine about a clicked link. Opens it only if it goes to an app;
-/// links that stay in the browser are handed back so Brave opens them in the
+/// links that stay in this browser are handed back so it opens them in the
 /// same tab, window and container as it would have.
 fn route(url: &str, bypass: bool, private: bool, menu: bool, working: &dyn Fn()) -> Out {
     let not_handled = |text: String| Out::Routed { handled: false, text };
@@ -260,7 +282,7 @@ fn route(url: &str, bypass: bool, private: bool, menu: bool, working: &dyn Fn())
         Err(why) => return not_handled(why.describe()),
     };
     let ctx = Context { bypass, private, ..Context::default() };
-    let source = if menu { Source::CommandLine } else { Source::Brave };
+    let source = if menu { Source::CommandLine } else { Source::Extension };
     if let Err(e) = engine.send(Request::Route { url: url.to_owned(), ctx, source }) {
         return not_handled(e);
     }
@@ -272,10 +294,11 @@ fn route(url: &str, bypass: bool, private: bool, menu: bool, working: &dyn Fn())
                 working();
             }
             Ok(Response::Route { id: rid, decision }) => {
-                let to_app = matches!(&decision.outcome, Outcome::Open(step) if !step.browser);
-                if !to_app {
-                    let _ = engine.send(Request::Report { id: rid, ok: true, used_fallback: false, text: "Left to Brave.".into() });
-                    return not_handled("Opens in Brave.".into());
+                let elsewhere = matches!(&decision.outcome, Outcome::Open(step) if !stays_here(step));
+                if !elsewhere {
+                    let name = caller_name();
+                    let _ = engine.send(Request::Report { id: rid, ok: true, used_fallback: false, text: format!("Left to {name}.") });
+                    return not_handled(format!("Opens in {name}."));
                 }
                 let result = launch::execute(&decision);
                 let (ok, used_fallback, text) = match &result {

@@ -469,7 +469,7 @@ impl Service {
             ctx.bypass = false;
         }
         // "Open copied link" and the command line are direct requests and work while paused.
-        if matches!(source, Source::Windows | Source::Brave) && self.lock().state.paused(unix_now()) {
+        if matches!(source, Source::Windows | Source::Extension) && self.lock().state.paused(unix_now()) {
             ctx.paused = true;
         }
         // Remove tracking parameters first, so the guard, the rules and the
@@ -494,7 +494,7 @@ impl Service {
             }
             Verdict::Route => {}
         }
-        if matches!(source, Source::Windows | Source::Brave)
+        if matches!(source, Source::Windows | Source::Extension)
             && !ctx.paused
             && settings.game_mode == GameMode::Hold
             && linkrouter_windows::input::in_game(&settings.game_programs)
