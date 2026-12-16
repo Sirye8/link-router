@@ -147,6 +147,10 @@ impl Mem {
         self.menu = None;
         self.edit.id = 0;
     }
+    /// The text field with this key has the caret.
+    pub fn editing(&self, key: &str) -> bool {
+        self.edit.id == hash(key)
+    }
     pub fn menu_open(&self) -> bool {
         self.menu.is_some()
     }

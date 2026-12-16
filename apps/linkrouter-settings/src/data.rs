@@ -8,16 +8,164 @@ use linkrouter_core::model::{Catalog, Config, Match, Notices, Rule, Target, Veri
 use linkrouter_core::state::{describe_remaining, unix_now};
 use linkrouter_core::{Decision, Outcome, config};
 use linkrouter_windows::{browsers, discovery, dispatch, extension, input, paths, register};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use crate::{Backend, CategoryItem, HistoryItem, IntegrationItem, MainWindow, RuleDraft, RuleItem, SchemeItem, StatusLine};
-
-fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
-    ModelRc::new(VecModel::from(items))
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Tone {
+    #[default]
+    Plain,
+    Good,
+    Warn,
+    Bad,
 }
 
-fn s(text: impl Into<SharedString>) -> SharedString {
-    text.into()
+#[derive(Clone, Debug, Default)]
+pub struct Line {
+    pub label: String,
+    pub value: String,
+    pub tone: Tone,
+}
+
+fn line(label: &str, value: impl Into<String>, tone: Tone) -> Line {
+    Line { label: label.into(), value: value.into(), tone }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Category {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+    pub verified: &'static str,
+    pub example: String,
+    pub notes: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Integration {
+    pub id: String,
+    pub name: String,
+    pub publisher: String,
+    pub installed: bool,
+    pub enabled: bool,
+    pub app: String,
+    pub schemes: String,
+    pub categories: Vec<Category>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct RuleRow {
+    pub name: String,
+    pub condition: String,
+    pub destination: String,
+    pub enabled: bool,
+    pub group: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Scheme {
+    pub scheme: String,
+    pub app: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Entry {
+    pub id: i64,
+    pub time: String,
+    pub day: String,
+    pub link: String,
+    pub source: &'static str,
+    pub rule: String,
+    pub ok: bool,
+    pub detail: String,
+    pub can_open: bool,
+}
+
+/// The rule editor's fields. Simple mode covers the common cases; anything
+/// else is edited as text in advanced mode.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Draft {
+    /// None: a new rule.
+    pub index: Option<usize>,
+    pub name: String,
+    /// 0 this site, 1 site and subdomains, 2 links starting with, 3 this exact link, 4 pattern
+    pub match_kind: usize,
+    pub match_value: String,
+    /// 0 an app (address), 1 a browser, 2 a program
+    pub open_kind: usize,
+    pub open_value: String,
+    pub browser: usize,
+    pub profile: String,
+    pub container: String,
+    pub args: String,
+    pub enabled: bool,
+    pub advanced: bool,
+    pub toml: String,
+    pub error: String,
+}
+
+/// What config.toml and the catalog say.
+#[derive(Clone, Debug, Default)]
+pub struct Settings {
+    pub catalog_version: String,
+    pub config_path: String,
+    pub backups_path: String,
+    pub logs_path: String,
+    pub problem: String,
+    pub integrations: Vec<Integration>,
+    pub apps_on: usize,
+    pub apps_installed: usize,
+    pub categories_on: usize,
+    pub rules: Vec<RuleRow>,
+    pub browser_names: Vec<String>,
+    pub fallback: usize,
+    pub startup: bool,
+    pub tray_icon: bool,
+    /// 0 always, 1 the first three times, 2 never
+    pub notices: usize,
+    pub alt_bypass: bool,
+    pub shortcut: String,
+    /// 0 hold, 1 open, 2 off
+    pub game_mode: usize,
+    pub game_programs: String,
+    pub tracking: bool,
+    pub private_windows: bool,
+    /// 0 full, 1 sites, 2 off
+    pub history_mode: usize,
+    pub history_days: u32,
+    pub resolve_short: bool,
+    pub catalog_updates: bool,
+    pub app_updates: bool,
+    pub extension_path: String,
+}
+
+/// What the engine and Windows say. Built off the window's thread.
+#[derive(Clone, Debug, Default)]
+pub struct Status {
+    pub engine_running: bool,
+    pub routing_on: bool,
+    pub paused: bool,
+    pub title: String,
+    pub text: String,
+    pub problem: String,
+    pub links_waiting: usize,
+    pub health: Vec<Line>,
+    pub browser: Vec<Line>,
+    pub is_default: bool,
+    pub default_app: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct History {
+    pub entries: Vec<Entry>,
+    pub note: String,
+    pub links_today: usize,
+    pub recent: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Simulation {
+    pub summary: String,
+    pub destination: String,
+    pub matches: Vec<(String, String, bool)>,
 }
 
 /// Browser ids in the order the editor's list shows them.
@@ -25,132 +173,114 @@ pub fn browser_ids(cfg: &Config) -> Vec<String> {
     cfg.browsers.keys().cloned().collect()
 }
 
-pub fn fill_config(ui: &MainWindow, path: &Path, catalog: &Catalog) {
-    let b = ui.global::<Backend>();
-    b.set_catalog_version(s(catalog.version.clone()));
-    b.set_config_path(s(path.display().to_string()));
-    b.set_backups_path(s(config::backup_dir(path).display().to_string()));
-    b.set_logs_path(s(paths::log_dir().display().to_string()));
+pub fn load_settings(path: &Path, catalog: &Catalog) -> Settings {
+    let mut b = Settings {
+        catalog_version: catalog.version.clone(),
+        config_path: path.display().to_string(),
+        backups_path: config::backup_dir(path).display().to_string(),
+        logs_path: paths::log_dir().display().to_string(),
+        ..Default::default()
+    };
     let cfg = match config::load_config(path) {
-        Ok(c) => {
-            b.set_config_problem("".into());
-            c
-        }
+        Ok(c) => c,
         Err(e) => {
-            b.set_config_problem(s(format!("config.toml has a problem, so the last working version is in use: {e}")));
-            return;
+            b.problem = format!("config.toml has a problem, so the last working version is in use: {e}");
+            return b;
         }
     };
 
     // Apps
-    let mut integrations = Vec::new();
-    let (mut on, mut installed, mut cats_on) = (0, 0, 0);
     for i in &catalog.integrations {
         let handler = i.schemes.iter().find_map(|s| discovery::scheme_handler(s));
         let settings = cfg.apps.get(&i.id);
         let enabled = settings.is_some_and(|a| a.enabled);
-        let categories: Vec<CategoryItem> = i
+        let categories: Vec<Category> = i
             .categories
             .iter()
             .map(|c| {
                 let cat_on = settings.and_then(|a| a.categories.get(&c.id)).and_then(|cs| cs.enabled).unwrap_or(c.default_enabled);
                 if enabled && cat_on {
-                    cats_on += 1;
+                    b.categories_on += 1;
                 }
-                CategoryItem {
-                    id: s(c.id.clone()),
-                    name: s(c.name.clone()),
+                Category {
+                    id: c.id.clone(),
+                    name: c.name.clone(),
                     enabled: cat_on,
-                    verified: s(match c.verification {
-                        Verification::Verified | Verification::Documented => "verified",
-                        Verification::Community => "community",
-                        _ => "experimental",
-                    }),
-                    example: s(c.tests.iter().find(|t| t.expect != "browser").map(|t| t.url.clone()).unwrap_or_default()),
-                    notes: s(c.notes.clone().unwrap_or_default()),
+                    verified: match c.verification {
+                        Verification::Verified | Verification::Documented => "Verified",
+                        Verification::Community => "Community",
+                        _ => "Experimental",
+                    },
+                    example: c.tests.iter().find(|t| t.expect != "browser").map(|t| t.url.clone()).unwrap_or_default(),
+                    notes: c.notes.clone().unwrap_or_default(),
                 }
             })
             .collect();
-        if handler.is_some() {
-            installed += 1;
-        }
-        if enabled {
-            on += 1;
-        }
-        integrations.push(IntegrationItem {
-            id: s(i.id.clone()),
-            name: s(i.name.clone()),
-            publisher: s(i.publisher.clone().unwrap_or_default()),
+        b.apps_installed += usize::from(handler.is_some());
+        b.apps_on += usize::from(enabled);
+        b.integrations.push(Integration {
+            id: i.id.clone(),
+            name: i.name.clone(),
+            publisher: i.publisher.clone().unwrap_or_default(),
             installed: handler.is_some(),
             enabled,
-            app: s(handler.map(|h| h.app).unwrap_or_default()),
-            schemes: s(i.schemes.iter().map(|x| format!("{x}:")).collect::<Vec<_>>().join(" ")),
-            categories: model(categories),
+            app: handler.map(|h| h.app).unwrap_or_default(),
+            schemes: i.schemes.iter().map(|x| format!("{x}:")).collect::<Vec<_>>().join(" "),
+            categories,
         });
     }
-    b.set_integrations(model(integrations));
-    b.set_apps_on(on);
-    b.set_apps_installed(installed);
-    b.set_categories_on(cats_on);
 
     // Rules
-    let rules: Vec<RuleItem> = cfg
+    b.rules = cfg
         .rules
         .iter()
-        .enumerate()
-        .map(|(i, r)| RuleItem {
-            index: i as i32,
-            name: s(r.name.clone()),
-            condition: s(condition_text(&r.matcher)),
-            destination: s(target_text(&r.open, &cfg)),
+        .map(|r| RuleRow {
+            name: r.name.clone(),
+            condition: condition_text(&r.matcher),
+            destination: target_text(&r.open, &cfg),
             enabled: r.enabled,
-            group: s(r.group.clone().unwrap_or_default()),
-            warning: s(""),
+            group: r.group.clone().unwrap_or_default(),
         })
         .collect();
-    b.set_custom_rules(rules.len() as i32);
-    b.set_rules(model(rules));
     let ids = browser_ids(&cfg);
-    b.set_browser_names(model(ids.iter().map(|id| s(cfg.browsers[id].name.clone())).collect()));
-    b.set_fallback_browser(ids.iter().position(|id| *id == cfg.fallback_browser).unwrap_or(0) as i32);
+    b.browser_names = ids.iter().map(|id| cfg.browsers[id].name.clone()).collect();
+    b.fallback = ids.iter().position(|id| *id == cfg.fallback_browser).unwrap_or(0);
 
     // General
     let st = &cfg.settings;
-    b.set_startup(register::startup_command().is_some());
-    b.set_tray_icon(st.show_tray_icon);
-    b.set_notices(match st.notices {
+    b.startup = register::startup_command().is_some();
+    b.tray_icon = st.show_tray_icon;
+    b.notices = match st.notices {
         Notices::Always => 0,
         Notices::FirstThree => 1,
         Notices::Never => 2,
-    });
-    b.set_bypass(if st.bypass_key == "off" { 1 } else { 0 });
-    b.set_shortcut(s(st.open_copied_link_shortcut.clone()));
-    b.set_game_mode(match format!("{:?}", st.game_mode).as_str() {
+    };
+    b.alt_bypass = st.bypass_key != "off";
+    b.shortcut = st.open_copied_link_shortcut.clone();
+    b.game_mode = match format!("{:?}", st.game_mode).as_str() {
         "Hold" => 0,
         "Open" => 1,
         _ => 2,
-    });
-    b.set_game_programs(s(st.game_programs.join(", ")));
-    b.set_tracking(st.tracking_cleanup);
-    b.set_is_default(register::is_default());
-    b.set_default_app(s(register::current_default().map(|p| friendly_prog_id(&p)).unwrap_or_else(|| "another app".into())));
-    b.set_private_windows(st.brave_private_windows);
-    b.set_history_mode(match st.history.as_str() {
+    };
+    b.game_programs = st.game_programs.join(", ");
+    b.tracking = st.tracking_cleanup;
+    b.private_windows = st.brave_private_windows;
+    b.history_mode = match st.history.as_str() {
         "sites" => 1,
         "off" => 2,
         _ => 0,
-    });
-    b.set_history_days(st.history_days as i32);
-    b.set_resolve_short(st.resolve_short_links);
-    b.set_catalog_updates(st.check_catalog_updates);
-    b.set_app_updates(st.check_app_updates);
+    };
+    b.history_days = st.history_days as u32;
+    b.resolve_short = st.resolve_short_links;
+    b.catalog_updates = st.check_catalog_updates;
+    b.app_updates = st.check_app_updates;
     let dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_default();
-    let ext = extension::extension_beside(&dir)
+    b.extension_path = extension::extension_beside(&dir)
         .or_else(|| extension::extension_beside(&paths::install_dir()))
         .or_else(|| extension::extension_beside(&dir.join("../..")).and_then(|p| p.canonicalize().ok()))
         .map(|p| p.display().to_string().trim_start_matches(r"\\?\").to_owned())
         .unwrap_or_else(|| "Not found. Run `linkrouter install`.".into());
-    b.set_extension_path(s(ext));
+    b
 }
 
 fn friendly_prog_id(id: &str) -> String {
@@ -220,15 +350,15 @@ pub fn destination_text(d: &Decision) -> String {
     }
 }
 
-pub fn empty_draft() -> RuleDraft {
-    RuleDraft { index: -1, enabled: true, ..Default::default() }
+pub fn empty_draft() -> Draft {
+    Draft { enabled: true, ..Default::default() }
 }
 
 /// The editor's simple fields for a rule, or the advanced view if the rule
 /// uses something simple mode cannot show.
-pub fn draft_from_rule(r: &Rule, browsers: &[String]) -> Option<RuleDraft> {
+pub fn draft_from_rule(r: &Rule, browsers: &[String]) -> Option<Draft> {
     let mut d = empty_draft();
-    d.name = s(r.name.clone());
+    d.name = r.name.clone();
     d.enabled = r.enabled;
     let m = &r.matcher;
     let only = |n: usize| {
@@ -250,27 +380,27 @@ pub fn draft_from_rule(r: &Rule, browsers: &[String]) -> Option<RuleDraft> {
         && match () {
             _ if m.hosts.len() == 1 => {
                 d.match_kind = 0;
-                d.match_value = s(m.hosts[0].clone());
+                d.match_value = m.hosts[0].clone();
                 true
             }
             _ if m.domains.len() == 1 => {
                 d.match_kind = 1;
-                d.match_value = s(m.domains[0].clone());
+                d.match_value = m.domains[0].clone();
                 true
             }
             _ if m.url_prefix.is_some() => {
                 d.match_kind = 2;
-                d.match_value = s(m.url_prefix.clone().unwrap_or_default());
+                d.match_value = m.url_prefix.clone().unwrap_or_default();
                 true
             }
             _ if m.url.is_some() => {
                 d.match_kind = 3;
-                d.match_value = s(m.url.clone().unwrap_or_default());
+                d.match_value = m.url.clone().unwrap_or_default();
                 true
             }
             _ if m.url_regex.is_some() => {
                 d.match_kind = 4;
-                d.match_value = s(m.url_regex.clone().unwrap_or_default());
+                d.match_value = m.url_regex.clone().unwrap_or_default();
                 true
             }
             _ => false,
@@ -281,20 +411,20 @@ pub fn draft_from_rule(r: &Rule, browsers: &[String]) -> Option<RuleDraft> {
         && match (&t.uri, &t.browser, &t.program) {
             (Some(uri), None, None) if t.args.is_empty() => {
                 d.open_kind = 0;
-                d.open_value = s(uri.clone());
+                d.open_value = uri.clone();
                 true
             }
             (None, Some(b), None) if t.args.is_empty() => {
                 d.open_kind = 1;
-                d.browser = browsers.iter().position(|x| x == b).unwrap_or(0) as i32;
-                d.profile = s(t.profile.clone().unwrap_or_default());
-                d.container = s(t.container.clone().unwrap_or_default());
+                d.browser = browsers.iter().position(|x| x == b).unwrap_or(0);
+                d.profile = t.profile.clone().unwrap_or_default();
+                d.container = t.container.clone().unwrap_or_default();
                 true
             }
             (None, None, Some(p)) => {
                 d.open_kind = 2;
-                d.open_value = s(p.clone());
-                d.args = s(t.args.join("\n"));
+                d.open_value = p.clone();
+                d.args = t.args.join("\n");
                 true
             }
             _ => false,
@@ -305,7 +435,7 @@ pub fn draft_from_rule(r: &Rule, browsers: &[String]) -> Option<RuleDraft> {
 }
 
 /// The rule the simple fields describe, as the body of a `[[rule]]`.
-pub fn draft_toml(d: &RuleDraft, browsers: &[String]) -> Result<String, String> {
+pub fn draft_toml(d: &Draft, browsers: &[String]) -> Result<String, String> {
     use toml_edit::{Array, DocumentMut, InlineTable, value};
     let name = d.name.trim();
     if name.is_empty() {
@@ -350,7 +480,7 @@ pub fn draft_toml(d: &RuleDraft, browsers: &[String]) -> Result<String, String> 
             o.insert("uri", v.into());
         }
         1 => {
-            let id = browsers.get(d.browser.max(0) as usize).ok_or("Choose a browser.")?;
+            let id = browsers.get(d.browser).ok_or("Choose a browser.")?;
             o.insert("browser", id.as_str().into());
             if !d.profile.trim().is_empty() {
                 o.insert("profile", d.profile.trim().into());
@@ -388,73 +518,58 @@ pub fn setting_value(key: &str, text: &str) -> Result<toml_edit::Value, String> 
     })
 }
 
-pub fn fill_status(ui: &MainWindow) {
-    let b = ui.global::<Backend>();
+pub fn load_status() -> Status {
+    let mut b = Status::default();
     let now = unix_now();
-    let status = dispatch::ask(Request::Status);
-    let mut health = Vec::new();
-    match &status {
+    match dispatch::ask(Request::Status) {
         Ok(Response::Status(st)) => {
             let paused = st.paused_until.filter(|&t| t > now);
-            b.set_engine_running(true);
-            b.set_routing_on(st.routing_enabled);
-            b.set_paused(paused.is_some());
-            b.set_links_waiting(st.links_waiting as i32);
-            if let Some(t) = paused {
-                b.set_status_title(s("Paused"));
-                b.set_status_text(s(format!("Links open in the browser for {}.", describe_remaining(t, now))));
+            b.engine_running = true;
+            b.routing_on = st.routing_enabled;
+            b.paused = paused.is_some();
+            b.links_waiting = st.links_waiting;
+            (b.title, b.text) = if let Some(t) = paused {
+                ("Paused".into(), format!("Links open in the browser for {}.", describe_remaining(t, now)))
             } else if !st.routing_enabled {
-                b.set_status_title(s("Routing is off"));
-                b.set_status_text(s("Links open in the fallback browser."));
+                ("Routing is off".into(), "Links open in the fallback browser.".into())
             } else {
-                b.set_status_title(s("Routing is on"));
-                b.set_status_text(s(format!("{} rules are checked for every link.", st.active_rules)));
-            }
+                ("Routing is on".into(), format!("{} rules are checked for every link.", st.active_rules))
+            };
             if let Some(p) = &st.config_problem {
-                b.set_config_problem(s(format!("The last change to config.toml was not used: {p}")));
+                b.problem = format!("The last change to config.toml was not used: {p}");
             }
-            let mut engine = format!("Running, version {}", st.version);
-            if st.version != VERSION {
-                engine = format!("Version {} is running; this window is {VERSION}. Restart Link Router.", st.version);
+            if st.version == VERSION {
+                b.health.push(line("Engine", format!("Running, version {}", st.version), Tone::Good));
+            } else {
+                b.health.push(line("Engine", format!("Version {} is running; this window is {VERSION}. Restart Link Router.", st.version), Tone::Warn));
             }
-            health.push(StatusLine { label: s("Engine"), value: s(engine), tone: if st.version == VERSION { 1 } else { 2 } });
             for id in &st.rules_off_after_loop {
-                health.push(StatusLine {
-                    label: s("Rule turned off"),
-                    value: s(format!("{id}: its links came straight back. Turn it on with linkrouter rules --enable {id}.")),
-                    tone: 2,
-                });
+                b.health.push(line(
+                    "Rule turned off",
+                    format!("{id}: its links came straight back. Turn it on with linkrouter rules --enable {id}."),
+                    Tone::Warn,
+                ));
             }
         }
-        _ => {
-            let why = match status {
+        other => {
+            let why = match other {
                 Err(e) => e.describe(),
                 _ => "No answer.".into(),
             };
-            b.set_engine_running(false);
-            b.set_routing_on(false);
-            b.set_paused(false);
-            b.set_status_title(s("Link Router is not running"));
-            b.set_status_text(s(why.clone()));
-            health.push(StatusLine { label: s("Engine"), value: s(why), tone: 3 });
+            b.title = "Link Router is not running".into();
+            b.text = why.clone();
+            b.health.push(line("Engine", why, Tone::Bad));
         }
     }
-    let default = register::is_default();
-    health.push(StatusLine {
-        label: s("Default for web links"),
-        value: s(if default {
-            "Link Router".to_owned()
-        } else {
-            format!(
-                "{}. Only clicks in browsers with the extension are routed.",
-                register::current_default().map(|p| friendly_prog_id(&p)).unwrap_or_else(|| "Another app".into())
-            )
-        }),
-        tone: if default { 1 } else { 2 },
+    b.is_default = register::is_default();
+    b.default_app = register::current_default().map(|p| friendly_prog_id(&p)).unwrap_or_else(|| "another app".into());
+    b.health.push(if b.is_default {
+        line("Default for web links", "Link Router", Tone::Good)
+    } else {
+        line("Default for web links", format!("{}. Only clicks in browsers with the extension are routed.", b.default_app), Tone::Warn)
     });
 
     // The browser extension
-    let mut lines = Vec::new();
     let found = browsers::installed();
     let names: Vec<String> = extension::BROWSERS
         .iter()
@@ -465,34 +580,27 @@ pub fn fill_status(ui: &MainWindow) {
             })
         })
         .collect();
-    lines.push(if names.is_empty() {
-        StatusLine { label: s("Browsers"), value: s("No Brave, Chrome or Edge. Links clicked in other apps still work."), tone: 0 }
+    b.browser.push(if names.is_empty() {
+        line("Browsers", "No Brave, Chrome or Edge. Links clicked in other apps still work.", Tone::Plain)
     } else {
-        StatusLine { label: s("Browsers"), value: s(names.join(", ")), tone: 1 }
+        line("Browsers", names.join(", "), Tone::Good)
     });
-    lines.push(match extension::host_manifest() {
-        Some(p) if p.is_file() && extension::host_registered_everywhere() => {
-            StatusLine { label: s("Helper"), value: s("Registered for Brave, Chrome and Edge"), tone: 1 }
-        }
-        Some(p) if p.is_file() => StatusLine { label: s("Helper"), value: s("Not registered for every browser. Run linkrouter install."), tone: 2 },
-        Some(_) => StatusLine { label: s("Helper"), value: s("Registered, but its files are missing. Run linkrouter install."), tone: 3 },
-        None => StatusLine { label: s("Helper"), value: s("Not registered. Run linkrouter install."), tone: 3 },
+    b.browser.push(match extension::host_manifest() {
+        Some(p) if p.is_file() && extension::host_registered_everywhere() => line("Helper", "Registered for Brave, Chrome and Edge", Tone::Good),
+        Some(p) if p.is_file() => line("Helper", "Not registered for every browser. Run linkrouter install.", Tone::Warn),
+        Some(_) => line("Helper", "Registered, but its files are missing. Run linkrouter install.", Tone::Bad),
+        None => line("Helper", "Not registered. Run linkrouter install.", Tone::Bad),
     });
-    let ext_line = match extension::loaded_in_text() {
-        Some(text) => StatusLine { label: s("Extension"), value: s(format!("Loaded in {text}")), tone: 1 },
-        None => StatusLine { label: s("Extension"), value: s("Not loaded in a browser yet. See below."), tone: 2 },
+    let ext = match extension::loaded_in_text() {
+        Some(text) => line("Extension", format!("Loaded in {text}"), Tone::Good),
+        None => line("Extension", "Not loaded in a browser yet. See below.", Tone::Warn),
     };
-    health.push(StatusLine { label: s("Browser extension"), value: ext_line.value.clone(), tone: ext_line.tone });
+    b.health.push(line("Browser extension", ext.value.clone(), ext.tone));
     let catalog = linkrouter_windows::setup::catalog();
     let updated = linkrouter_windows::setup::catalog_update_path().is_file();
-    health.push(StatusLine {
-        label: s("Catalog"),
-        value: s(format!("{}, {}", catalog.version, if updated { "updated, signed" } else { "built in" })),
-        tone: 1,
-    });
-    lines.push(ext_line);
-    b.set_health(model(health));
-    b.set_brave(model(lines));
+    b.health.push(line("Catalog", format!("{}, {}", catalog.version, if updated { "updated, signed" } else { "built in" }), Tone::Good));
+    b.browser.push(ext);
+    b
 }
 
 fn civil(days: i64) -> (i64, u32, u32) {
@@ -510,19 +618,19 @@ fn civil(days: i64) -> (i64, u32, u32) {
 
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-pub fn fill_history(ui: &MainWindow, search: &str) {
-    let b = ui.global::<Backend>();
+pub fn load_history(search: &str) -> History {
+    let mut b = History::default();
     let offset = input::local_offset_secs();
     let local = |t: u64| t as i64 + offset;
     let today = local(unix_now()).div_euclid(86_400);
     match dispatch::ask(Request::History { search: search.to_owned(), limit: 300 }) {
         Ok(Response::History { entries }) => {
             if search.is_empty() {
-                b.set_links_today(entries.iter().filter(|e| local(e.at).div_euclid(86_400) == today).count() as i32);
+                b.links_today = entries.iter().filter(|e| local(e.at).div_euclid(86_400) == today).count();
                 // The saved history outlives an engine restart, unlike the engine's own short list.
-                b.set_recent(model(entries.iter().take(5).map(|e| s(format!("{} \u{2192} {}", e.link, e.detail))).collect()));
+                b.recent = entries.iter().take(5).map(|e| format!("{} \u{2192} {}", e.link, e.detail)).collect();
             }
-            let items: Vec<HistoryItem> = entries
+            b.entries = entries
                 .iter()
                 .map(|e| {
                     let t = local(e.at);
@@ -536,40 +644,37 @@ pub fn fill_history(ui: &MainWindow, search: &str) {
                             format!("{d} {} {y}", MONTHS[(m - 1) as usize])
                         }
                     };
-                    HistoryItem {
-                        id: e.id as i32,
-                        time: s(format!("{:02}:{:02}", secs / 3600, secs / 60 % 60)),
-                        day: s(label),
-                        link: s(e.link.clone()),
-                        source: s(match e.source.as_str() {
+                    Entry {
+                        id: e.id,
+                        time: format!("{:02}:{:02}", secs / 3600, secs / 60 % 60),
+                        day: label,
+                        link: e.link.clone(),
+                        source: match e.source.as_str() {
                             "windows" => "Windows",
                             "brave" | "extension" => "Extension",
                             "clipboard" => "Clipboard",
                             _ => "Command",
-                        }),
-                        rule: s(e.rule.clone().unwrap_or_default()),
-                        destination: s(e.destination.clone()),
+                        },
+                        rule: e.rule.clone().unwrap_or_default(),
                         ok: e.ok,
-                        detail: s(e.detail.clone()),
+                        detail: e.detail.clone(),
                         can_open: e.can_open,
                     }
                 })
                 .collect();
-            b.set_history_note(s(if items.is_empty() {
-                String::new()
-            } else {
-                format!("{} {}. Links keep no query values or tokens.", items.len(), if items.len() == 1 { "link" } else { "links" })
-            }));
-            b.set_history(model(items));
+            let n = b.entries.len();
+            if n > 0 {
+                b.note = format!("{n} {}. Links keep no query values or tokens.", if n == 1 { "link" } else { "links" });
+            }
         }
-        Ok(Response::Error { message }) => b.set_history_note(s(message)),
+        Ok(Response::Error { message }) => b.note = message,
         Ok(_) => {}
-        Err(e) => b.set_history_note(s(format!("History is shown while Link Router is running. {}", e.describe()))),
+        Err(e) => b.note = format!("History is shown while Link Router is running. {}", e.describe()),
     }
+    b
 }
 
-pub fn fill_other_apps(ui: &MainWindow, rescan: bool) {
-    let b = ui.global::<Backend>();
+pub fn other_apps(rescan: bool) -> Vec<Scheme> {
     let found = match (rescan, discovery::load_cache()) {
         (false, Some(d)) => d,
         _ => {
@@ -578,13 +683,7 @@ pub fn fill_other_apps(ui: &MainWindow, rescan: bool) {
             d
         }
     };
-    let items: Vec<SchemeItem> = found
-        .schemes
-        .iter()
-        .filter(|x| !x.system && x.integration.is_none())
-        .map(|x| SchemeItem { scheme: s(x.scheme.clone()), app: s(x.app.clone()) })
-        .collect();
-    b.set_other_apps(model(items));
+    found.schemes.iter().filter(|x| !x.system && x.integration.is_none()).map(|x| Scheme { scheme: x.scheme.clone(), app: x.app.clone() }).collect()
 }
 
 /// A report for troubleshooting, without links or tokens. Returns where it was saved.
