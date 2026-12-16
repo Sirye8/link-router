@@ -1,7 +1,7 @@
 // Link Router: holds clicks on links to sites the desktop app has rules for,
 // and asks it what to do. Everything else is left alone. If the app routes
 // the link the page stays as it is; otherwise the click is repeated exactly
-// as it was, so Brave opens it in the same tab, window and container.
+// as it was, so the browser opens it in the same tab, window and container.
 (() => {
   const FIRST_LIMIT = 1500; // ms to wait for an answer
   const WORKING_LIMIT = 12000; // ms once the app says it is following a short link
@@ -93,14 +93,14 @@
     e.stopImmediatePropagation();
 
     if (e.altKey) {
-      // On these sites Alt opens the link in Brave instead of the app.
+      // On these sites Alt opens the link in the browser instead of the app.
       replay(e, true);
       return;
     }
     ask(link.url.href).then((handled) => {
       if (handled) return;
       const notCancelled = replay(e, false);
-      // Brave does not open a new tab for a repeated middle click; ask the extension to.
+      // The browser does not open a new tab for a repeated middle click; ask the extension to.
       if (e.type === "auxclick" && notCancelled) chrome.runtime.sendMessage({ type: "open-tab", url: link.url.href }).catch(() => {});
     });
   }

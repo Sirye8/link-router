@@ -457,7 +457,7 @@ fn connect(ctx: &Rc<Ctx>) {
         refresh_status(&c);
         let r = match dispatch::ask(Request::BrowserState) {
             Ok(Response::BrowserState(s)) => Ok(format!(
-                "The engine answers. Brave is sent {} and routing is {}.",
+                "The engine answers. The extension is sent {} and routing is {}.",
                 s.sites.map_or("every site".into(), |l| format!("{} site(s)", l.len())),
                 if s.routing_on { "on" } else { "off" }
             )),

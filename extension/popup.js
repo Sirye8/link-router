@@ -14,10 +14,10 @@ async function showState() {
   const paused = st.paused_until && st.paused_until * 1000 > Date.now();
   let text, dot;
   if (!st.connected) {
-    text = "Not connected to the desktop app. Links open in Brave as usual.";
+    text = "Not connected to the desktop app. Links open in this browser as usual.";
     dot = "bad";
   } else if (paused) {
-    text = `Paused for ${untilText(st.paused_until)}. Links open in Brave.`;
+    text = `Paused for ${untilText(st.paused_until)}. Links open in this browser.`;
     dot = "warn";
   } else if (!st.routing_on) {
     text = "Routing is off in the desktop app.";
@@ -51,7 +51,7 @@ async function showPage(st) {
   if (r.type === "explained") {
     $("explain").textContent = r.opens_app
       ? `Links like this open in ${r.destination}${r.rule ? ` (${r.rule})` : ""}.`
-      : `Links like this stay in Brave.`;
+      : `Links like this stay in this browser.`;
   } else {
     $("explain").textContent = r.message || "";
   }

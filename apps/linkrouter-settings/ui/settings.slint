@@ -38,7 +38,7 @@ component GeneralPage inherits VerticalLayout {
         title: "Startup and routing";
         SettingRow {
             title: "Default for web links";
-            description: Backend.is-default ? "Link Router opens web links from every app." : "Web links open with " + Backend.default-app + ". Only links clicked in Brave are routed.";
+            description: Backend.is-default ? "Link Router opens web links from every app." : "Web links open with " + Backend.default-app + ". Only links clicked in a browser with the extension are routed.";
             if !Backend.is-default: Button { text: "Choose in Windows"; kind: 1; icon: Icons.open; clicked => { Backend.open-default-apps(); } }
             if Backend.is-default: Badge { text: "Link Router"; tone: 1; }
         }
@@ -128,7 +128,7 @@ component BrowserPage inherits VerticalLayout {
     spacing: 14px;
     alignment: start;
     Group {
-        title: "Brave";
+        title: "Browser extension";
         for s[i] in Backend.brave: VerticalLayout {
             if i > 0: Divider { }
             HorizontalLayout {
@@ -157,7 +157,7 @@ component BrowserPage inherits VerticalLayout {
         VerticalLayout {
             padding: Theme.pad;
             spacing: 8px;
-            Label { text: "1.  In Brave, open brave://extensions and turn on Developer mode (top right)."; }
+            Label { text: "1.  In Brave, Chrome or Edge, open the extensions page (brave://extensions, chrome://extensions or edge://extensions) and turn on Developer mode."; }
             Label { text: "2.  Choose Load unpacked and pick this folder:"; }
             HorizontalLayout {
                 spacing: 8px;
@@ -172,15 +172,15 @@ component BrowserPage inherits VerticalLayout {
                 Button { text: "Copy"; icon: Icons.copy; clicked => { Backend.copy-text(Backend.extension-path); } }
                 Button { text: "Show"; icon: Icons.folder; clicked => { Backend.open-path(Backend.extension-path); } }
             }
-            Label { text: "3.  Developer mode must stay on. Repeat for each Brave profile you use."; }
-            Muted { text: "Brave only lets the extension hold clicks on links in web pages. Typing an address, bookmarks and redirects are not affected."; }
+            Label { text: "3.  Developer mode must stay on. Repeat for each browser and profile you use."; }
+            Muted { text: "Browsers only let the extension hold clicks on links in web pages. Typing an address, bookmarks and redirects are not affected."; }
         }
     }
     Group {
         title: "Private windows";
         SettingRow {
             title: "Route links clicked in private windows";
-            description: "Also allow the extension in private windows in Brave. Opening an app leaves a Tor window's protection.";
+            description: "Also allow the extension in private windows (Brave's private windows, Chrome's Incognito or Edge's InPrivate) in the browser's extension details. Opening an app leaves a Tor window's protection.";
             Toggle { label: "Route links in private windows"; checked: Backend.private-windows; toggled(on) => { Backend.set-flag("brave_private_windows", on); } }
         }
     }

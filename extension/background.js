@@ -111,7 +111,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       return true;
     }
     case "open-tab": {
-      // A middle click that the page could not repeat: open it as Brave would.
+      // A middle click that the page could not repeat: open it as the browser would.
       const tab = sender.tab;
       chrome.tabs.create({ url: msg.url, active: false, openerTabId: tab && tab.id, index: tab ? tab.index + 1 : undefined });
       return false;

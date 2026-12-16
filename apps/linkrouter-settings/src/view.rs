@@ -7,7 +7,7 @@ use linkrouter_core::ipc::{Request, Response, VERSION};
 use linkrouter_core::model::{Catalog, Config, Match, Notices, Rule, Target, Verification};
 use linkrouter_core::state::{describe_remaining, unix_now};
 use linkrouter_core::{Decision, Outcome, config};
-use linkrouter_windows::{brave, browsers, discovery, dispatch, input, paths, register};
+use linkrouter_windows::{browsers, discovery, dispatch, extension, input, paths, register};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::{Backend, CategoryItem, HistoryItem, IntegrationItem, MainWindow, RuleDraft, RuleItem, SchemeItem, StatusLine};
@@ -145,9 +145,9 @@ pub fn fill_config(ui: &MainWindow, path: &Path, catalog: &Catalog) {
     b.set_catalog_updates(st.check_catalog_updates);
     b.set_app_updates(st.check_app_updates);
     let dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_default();
-    let ext = brave::extension_beside(&dir)
-        .or_else(|| brave::extension_beside(&paths::install_dir()))
-        .or_else(|| brave::extension_beside(&dir.join("../..")).and_then(|p| p.canonicalize().ok()))
+    let ext = extension::extension_beside(&dir)
+        .or_else(|| extension::extension_beside(&paths::install_dir()))
+        .or_else(|| extension::extension_beside(&dir.join("../..")).and_then(|p| p.canonicalize().ok()))
         .map(|p| p.display().to_string().trim_start_matches(r"\\?\").to_owned())
         .unwrap_or_else(|| "Not found. Run `linkrouter install`.".into());
     b.set_extension_path(s(ext));
@@ -445,35 +445,44 @@ pub fn fill_status(ui: &MainWindow) {
         value: s(if default {
             "Link Router".to_owned()
         } else {
-            format!("{}. Only Brave clicks are routed.", register::current_default().map(|p| friendly_prog_id(&p)).unwrap_or_else(|| "Another app".into()))
+            format!(
+                "{}. Only clicks in browsers with the extension are routed.",
+                register::current_default().map(|p| friendly_prog_id(&p)).unwrap_or_else(|| "Another app".into())
+            )
         }),
         tone: if default { 1 } else { 2 },
     });
 
-    // Brave
+    // The browser extension
     let mut lines = Vec::new();
     let found = browsers::installed();
-    let brave_found = found.iter().find(|x| x.id == "brave");
-    match brave_found {
-        Some(x) => {
-            let v = linkrouter_windows::launch::file_version(Path::new(&x.path)).map(|v| format!("{}.{}.{}", v[1], v[2], v[3])).unwrap_or_default();
-            lines.push(StatusLine { label: s("Brave"), value: s(format!("Installed {v}")), tone: 1 });
-        }
-        None => lines.push(StatusLine { label: s("Brave"), value: s("Not installed. Links clicked in other apps still work."), tone: 0 }),
-    }
-    let helper = brave::host_manifest();
-    lines.push(match &helper {
-        Some(p) if p.is_file() => StatusLine { label: s("Brave helper"), value: s("Registered"), tone: 1 },
-        Some(_) => StatusLine { label: s("Brave helper"), value: s("Registered, but its files are missing. Run linkrouter install."), tone: 3 },
-        None => StatusLine { label: s("Brave helper"), value: s("Not registered. Run linkrouter install."), tone: 3 },
-    });
-    let profiles = brave::extension_profiles();
-    let ext_line = if profiles.is_empty() {
-        StatusLine { label: s("Extension"), value: s("Not loaded in Brave yet. See below."), tone: 2 }
+    let names: Vec<String> = extension::BROWSERS
+        .iter()
+        .filter_map(|e| {
+            found.iter().find(|x| x.id == e.id).map(|x| match linkrouter_windows::launch::file_version(Path::new(&x.path)) {
+                Some(v) => format!("{} {}.{}.{}", e.name, v[1], v[2], v[3]),
+                None => e.name.to_owned(),
+            })
+        })
+        .collect();
+    lines.push(if names.is_empty() {
+        StatusLine { label: s("Browsers"), value: s("No Brave, Chrome or Edge. Links clicked in other apps still work."), tone: 0 }
     } else {
-        StatusLine { label: s("Extension"), value: s(format!("Loaded in {}", profiles.join(", "))), tone: 1 }
+        StatusLine { label: s("Browsers"), value: s(names.join(", ")), tone: 1 }
+    });
+    lines.push(match extension::host_manifest() {
+        Some(p) if p.is_file() && extension::host_registered_everywhere() => {
+            StatusLine { label: s("Helper"), value: s("Registered for Brave, Chrome and Edge"), tone: 1 }
+        }
+        Some(p) if p.is_file() => StatusLine { label: s("Helper"), value: s("Not registered for every browser. Run linkrouter install."), tone: 2 },
+        Some(_) => StatusLine { label: s("Helper"), value: s("Registered, but its files are missing. Run linkrouter install."), tone: 3 },
+        None => StatusLine { label: s("Helper"), value: s("Not registered. Run linkrouter install."), tone: 3 },
+    });
+    let ext_line = match extension::loaded_in_text() {
+        Some(text) => StatusLine { label: s("Extension"), value: s(format!("Loaded in {text}")), tone: 1 },
+        None => StatusLine { label: s("Extension"), value: s("Not loaded in a browser yet. See below."), tone: 2 },
     };
-    health.push(StatusLine { label: s("Brave extension"), value: ext_line.value.clone(), tone: ext_line.tone });
+    health.push(StatusLine { label: s("Browser extension"), value: ext_line.value.clone(), tone: ext_line.tone });
     let catalog = linkrouter_windows::setup::catalog();
     let updated = linkrouter_windows::setup::catalog_update_path().is_file();
     health.push(StatusLine {
@@ -534,7 +543,7 @@ pub fn fill_history(ui: &MainWindow, search: &str) {
                         link: s(e.link.clone()),
                         source: s(match e.source.as_str() {
                             "windows" => "Windows",
-                            "brave" => "Brave",
+                            "brave" | "extension" => "Extension",
                             "clipboard" => "Clipboard",
                             _ => "Command",
                         }),

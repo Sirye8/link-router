@@ -61,12 +61,16 @@ fn fill_demo(ui: &MainWindow) {
     ]));
     let line = |l: &str, v: &str, t: i32| StatusLine { label: s(l), value: s(v), tone: t };
     b.set_health(m(vec![
-        line("Engine", "Running, version 1.0.0", 1),
+        line("Engine", concat!("Running, version ", env!("CARGO_PKG_VERSION")), 1),
         line("Default for web links", "Link Router", 1),
-        line("Brave extension", "Loaded in Default", 1),
+        line("Browser extension", "Loaded in Brave (Personal), Chrome (Work)", 1),
         line("Catalog", "2026.12.15, signed", 1),
     ]));
-    b.set_brave(m(vec![line("Brave", "Installed 1.101.63", 1), line("Brave helper", "Registered", 1), line("Extension", "Loaded in Default", 1)]));
+    b.set_brave(m(vec![
+        line("Browsers", "Brave 1.101.63, Chrome 158.0.8127, Edge 158.0.3405", 1),
+        line("Helper", "Registered for Brave, Chrome and Edge", 1),
+        line("Extension", "Loaded in Brave (Personal), Chrome (Work)", 1),
+    ]));
     b.set_extension_path(s(r"C:\Users\you\AppData\Local\Programs\LinkRouter\extension"));
 
     b.set_integrations(m(vec![
@@ -215,7 +219,7 @@ pub fn run(dir: &Path, live: bool) -> Result<(), String> {
         ("simulator", 2, 1, 1, false),
         ("activity", 3, 0, 0, false),
         ("settings", 4, 0, 1, false),
-        ("brave", 4, 1, 2, false),
+        ("browser", 4, 1, 2, false),
     ];
     for (name, page, tab, mode, editor) in shots {
         let b = ui.global::<Backend>();
