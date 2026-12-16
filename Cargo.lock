@@ -516,7 +516,7 @@ dependencies = [
 
 [[package]]
 name = "linkrouter"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "linkrouter-core",
  "linkrouter-windows",
@@ -527,7 +527,7 @@ dependencies = [
 
 [[package]]
 name = "linkrouter-core"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -541,7 +541,7 @@ dependencies = [
 
 [[package]]
 name = "linkrouter-engine"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "linkrouter-core",
  "linkrouter-windows",
@@ -555,7 +555,7 @@ dependencies = [
 
 [[package]]
 name = "linkrouter-handler"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "linkrouter-core",
  "linkrouter-windows",
@@ -564,7 +564,7 @@ dependencies = [
 
 [[package]]
 name = "linkrouter-native-host"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "linkrouter-core",
  "linkrouter-windows",
@@ -575,7 +575,7 @@ dependencies = [
 
 [[package]]
 name = "linkrouter-settings"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "linkrouter-core",
  "linkrouter-ui",
@@ -589,7 +589,7 @@ dependencies = [
 
 [[package]]
 name = "linkrouter-setup"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "linkrouter-ui",
  "linkrouter-windows",
@@ -599,7 +599,7 @@ dependencies = [
 
 [[package]]
 name = "linkrouter-sign"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -608,7 +608,7 @@ dependencies = [
 
 [[package]]
 name = "linkrouter-ui"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "linkrouter-windows",
  "windows",
@@ -617,7 +617,7 @@ dependencies = [
 
 [[package]]
 name = "linkrouter-windows"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "linkrouter-core",
  "serde",
