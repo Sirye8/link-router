@@ -31,8 +31,8 @@ the desktop app is installed, but every click goes through the browser first.
 Link Router sits where your default browser would. When you click a link, it
 checks your rules and sends the link straight to the right app: Spotify, Steam,
 Discord, or any program you name. Everything else opens in your browser as
-before. In Brave, a small extension does the same for links clicked inside web
-pages.
+before. In Brave, Chrome and Edge, a small extension does the same for links
+clicked inside web pages.
 
 ## Highlights
 
@@ -45,8 +45,9 @@ pages.
 - **Your own rules.** Send a site to an app, a program, another browser, a Brave
   profile or a Brave container. Rules are checked from the top; drag to reorder,
   and try any link in the simulator before you rely on it.
-- **Brave extension.** Catches clicks inside Brave too, with Alt-click or the
-  right-click menu to skip the rules once.
+- **Browser extension.** Catches clicks inside Brave, Chrome and Edge too. A rule
+  can move a link from one browser to another, and Alt-click or the right-click
+  menu skips the rules once.
 - **The browser is the safety net.** If an app is missing, closed or fails to start, the
   link opens in your fallback browser. Full-screen games hold links and open them
   when you are done.
@@ -68,7 +69,7 @@ pages.
   </tr>
   <tr>
     <td><img src="docs/images/activity.png" alt="Activity history" width="400"></td>
-    <td><img src="docs/images/brave.png" alt="Brave settings in the black theme" width="400"></td>
+    <td><img src="docs/images/browser.png" alt="Browser extension settings in the black theme" width="400"></td>
   </tr>
 </table>
 
@@ -85,16 +86,16 @@ Link Router runs on Windows 10 and 11 and needs no administrator rights.
    offers to open **Default apps**.
 3. Windows only lets you pick the default browser yourself. On that page, set
    Link Router for HTTP and HTTPS. `linkrouter default` opens it again later.
-4. Using Brave? Open **Settings › Browser** in Link Router and follow the three
-   steps to load the extension. Setup already put it in the program folder.
+4. Using Brave, Chrome or Edge? Open **Settings › Browser** in Link Router and
+   follow the three steps to load the extension. Setup already put it in the program folder.
 
 **Release files**
 
 | File | What it's for |
 | --- | --- |
-| `LinkRouter-<version>-setup.exe` | Installs everything, the Brave extension included |
+| `LinkRouter-<version>-setup.exe` | Installs everything, the browser extension included |
 | `LinkRouter-<version>-windows-x64.zip` | The same programs to unzip yourself; run `.\linkrouter.exe install` in that folder (`--no-startup` to skip starting with Windows) |
-| `LinkRouter-<version>-brave-extension.zip` | Only the Brave extension, for loading it with **Load unpacked** |
+| `LinkRouter-<version>-browser-extension.zip` | Only the extension for Brave, Chrome and Edge, for loading it with **Load unpacked** |
 
 Each file has a `.sha256` checksum and a `.sig` signature next to it.
 

@@ -1,5 +1,5 @@
 # Builds the release files in dist\: the setup file, the zip of the programs and
-# the Brave extension, each with a SHA-256 file and a signature.
+# the browser extension, each with a SHA-256 file and a signature.
 #
 #   powershell -File tools\package.ps1
 #
@@ -46,8 +46,8 @@ $env:LINKROUTER_SETUP_ZIP = $null
 $setup = Join-Path $dist "$name-setup.exe"
 Copy-Item target\release\linkrouter-setup.exe $setup -Force
 
-# The extension on its own, for loading it in Brave without installing anything else.
-$extension = Join-Path $dist "$name-brave-extension.zip"
+# The extension on its own, for loading it in Brave, Chrome or Edge without installing anything else.
+$extension = Join-Path $dist "$name-browser-extension.zip"
 if (Test-Path $extension) { Remove-Item -Force $extension }
 Compress-Archive -Path extension\* -DestinationPath $extension
 
