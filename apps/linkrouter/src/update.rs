@@ -86,7 +86,8 @@ pub fn update(check_only: bool) -> Result<(), String> {
     let installer = find_installer(&files).ok_or("The download has no linkrouter.exe.")?;
 
     let mut install = Command::new(&installer);
-    install.arg("install");
+    // Quiet: an update leaves the choice of default app as it was.
+    install.args(["install", "--quiet"]);
     if register::startup_command().is_none() {
         install.arg("--no-startup");
     }

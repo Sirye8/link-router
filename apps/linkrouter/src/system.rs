@@ -35,7 +35,7 @@ fn close_settings() {
     stop(SETTINGS_QUIT, SETTINGS_MUTEX);
 }
 
-pub fn install(startup: bool) -> Result<(), String> {
+pub fn install(startup: bool, quiet: bool) -> Result<(), String> {
     let from = here()?;
     let dir = paths::install_dir();
     std::fs::create_dir_all(&dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
@@ -82,6 +82,8 @@ pub fn install(startup: bool) -> Result<(), String> {
     println!("  Start menu: Link Router (opens Settings)");
     if register::is_default() {
         println!("\nLink Router is already the default for web links.");
+    } else if quiet {
+        println!("\nTo route links from every app, choose Link Router for HTTP and HTTPS in Windows Settings (linkrouter default).");
     } else {
         println!("\nLast step: in the Windows Settings page that opens now, set Link Router as the default for HTTP and HTTPS.");
         launch::shell_open(&register::default_apps_page())?;
@@ -116,8 +118,8 @@ fn copy_dir(src: &Path, dst: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub fn uninstall(remove_settings: bool) -> Result<(), String> {
-    if register::is_default() {
+pub fn uninstall(remove_settings: bool, quiet: bool) -> Result<(), String> {
+    if register::is_default() && !quiet {
         println!("Link Router is the default for web links. Choose another browser in the Windows page that opens now, or links will stop opening.");
         let _ = launch::shell_open(&register::default_apps_page());
     }
@@ -134,7 +136,9 @@ pub fn uninstall(remove_settings: bool) -> Result<(), String> {
 
     let dir = paths::install_dir();
     let running_from_there = here().is_ok_and(|h| h == dir);
-    if running_from_there {
+    if quiet {
+        // The setup window removes the folder once it has closed itself.
+    } else if running_from_there {
         // A program cannot delete itself; remove the folder once this one has exited.
         let script = format!("ping 127.0.0.1 -n 3 > nul & rmdir /s /q \"{}\"", dir.display());
         // raw_arg: cmd.exe does not understand the \" escaping `arg` would add.

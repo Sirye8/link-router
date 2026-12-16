@@ -23,10 +23,13 @@ Link Router: open web links in the right application.
 Usage: linkrouter <command>
 
 Setting up
-  install [--no-startup]   Copy Link Router to %LOCALAPPDATA%\\Programs\\LinkRouter, register it
-                           and start it. Then choose it as the default browser in Windows Settings
-  uninstall [--remove-settings]
-                           Remove everything install added; settings stay unless asked
+  install [--no-startup] [--quiet]
+                           Copy Link Router to %LOCALAPPDATA%\\Programs\\LinkRouter, register it
+                           and start it. Then choose it as the default browser in Windows Settings.
+                           --quiet opens no Windows page (the setup window uses it)
+  uninstall [--remove-settings] [--quiet]
+                           Remove everything install added; settings stay unless asked.
+                           --quiet opens no Windows page and leaves the program folder
   register | unregister    Register the programs in this folder as a web link handler (for development)
   default                  Open the Windows page where Link Router becomes the default
   init [--force]           Create the configuration file with the browsers found on this PC
@@ -67,10 +70,12 @@ fn main() -> ExitCode {
             println!("{HELP}");
             Ok(())
         }
-        ["install"] => system::install(true),
-        ["install", "--no-startup"] => system::install(false),
-        ["uninstall"] => system::uninstall(false),
-        ["uninstall", "--remove-settings"] => system::uninstall(true),
+        ["install", flags @ ..] if flags.iter().all(|f| matches!(*f, "--no-startup" | "--quiet")) => {
+            system::install(!flags.contains(&"--no-startup"), flags.contains(&"--quiet"))
+        }
+        ["uninstall", flags @ ..] if flags.iter().all(|f| matches!(*f, "--remove-settings" | "--quiet")) => {
+            system::uninstall(flags.contains(&"--remove-settings"), flags.contains(&"--quiet"))
+        }
         ["register"] => system::register_here(),
         ["unregister"] => system::unregister(),
         ["default"] => system::open_default_page(),
