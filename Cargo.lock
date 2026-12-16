@@ -2694,6 +2694,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "linkrouter-ui"
+version = "1.2.0"
+dependencies = [
+ "linkrouter-windows",
+ "windows 0.101.0",
+ "windows-numerics 0.101.0",
+]
+
+[[package]]
 name = "linkrouter-windows"
 version = "1.2.0"
 dependencies = [
