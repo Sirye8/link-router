@@ -4,7 +4,9 @@
 
 <p align="center">
   <a href="https://github.com/Sirye8/link-router/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/Sirye8/link-router?label=release"></a>
-  <a href="#license"><img alt="License" src="https://img.shields.io/github/license/Sirye8/link-router"></a>
+  <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue"></a>
+  <a href="https://github.com/Sirye8/link-router/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/Sirye8/link-router/total"></a>
+  <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-lightgrey">
 </p>
 
 <p align="center">
@@ -51,8 +53,9 @@ pages.
 - **Private by default.** Jam codes, tokens and query values are never written
   to logs or history. Only three things use the internet, each with its own
   switch, and catalog updates are accepted only when signed.
-- **Light.** The background engine uses about 7 MB of memory and routes a link
-  in about 20 ms. Pause it for 15 minutes, an hour or until tomorrow from the tray.
+- **Light.** The background engine uses about 3 MB of memory, does nothing
+  between links and routes one in about 20 ms. Settings opens in under a tenth of
+  a second. Pause routing for 15 minutes, an hour or until tomorrow from the tray.
 
 <table>
   <tr>
