@@ -55,8 +55,12 @@ clicked inside web pages.
   to logs or history. Only three things use the internet, each with its own
   switch, and catalog updates are accepted only when signed.
 - **Light.** The background engine uses about 3 MB of memory, does nothing
-  between links and routes one in about 20 ms. Settings opens in under a tenth of
-  a second. Pause routing for 15 minutes, an hour or until tomorrow from the tray.
+  between links and routes one in about 20 ms. The Settings window draws itself
+  with Direct2D, the same way [Hookshot](https://github.com/Sirye8/hookshot) does, and uses no CPU while it sits open.
+  Pause routing for 15 minutes, an hour or until tomorrow from the tray.
+- **Looks like Windows.** Mica or Acrylic behind the window, nine themes, your
+  Windows accent colour or your own, and a compact layout if you want more on
+  screen. A search box finds any setting.
 
 <table>
   <tr>
@@ -69,7 +73,7 @@ clicked inside web pages.
   </tr>
   <tr>
     <td><img src="docs/images/activity.png" alt="Activity history" width="400"></td>
-    <td><img src="docs/images/browser.png" alt="Browser extension settings in the black theme" width="400"></td>
+    <td><img src="docs/images/browser.png" alt="Browser extension settings in the Catppuccin theme" width="400"></td>
   </tr>
 </table>
 
@@ -81,9 +85,10 @@ Link Router runs on Windows 10 and 11 and needs no administrator rights.
    [latest release](https://github.com/Sirye8/link-router/releases/latest) and
    run it. Windows may warn that it doesn't know the program, because it isn't
    code-signed: choose **More info**, then **Run anyway**.
-2. Setup puts Link Router in `%LOCALAPPDATA%\Programs\LinkRouter`, adds it to
-   the Start menu, starts it with Windows and starts it now. At the end it
-   offers to open **Default apps**.
+2. Setup shows each step as it goes. It puts Link Router in
+   `%LOCALAPPDATA%\Programs\LinkRouter`, adds it to the Start menu, starts it
+   with Windows and starts it now. When it's done you can open Link Router, or
+   open **Default apps** in Windows Settings.
 3. Windows only lets you pick the default browser yourself. On that page, set
    Link Router for HTTP and HTTPS. `linkrouter default` opens it again later.
 4. Using Brave, Chrome or Edge? Open **Settings › Browser** in Link Router and
@@ -99,11 +104,14 @@ Link Router runs on Windows 10 and 11 and needs no administrator rights.
 
 Each file has a `.sha256` checksum and a `.sig` signature next to it.
 
-**Updating:** run `linkrouter update`, or run the new setup file. Your rules
-and settings stay. `update` installs a release only if its signature matches.
+**Updating:** run `linkrouter update`, or run the new setup file, which tells
+you which version it replaces. Your rules and settings stay. `update` installs a
+release only if its signature matches.
 
-**Removing it:** use Windows' list of installed apps, or run
-`linkrouter uninstall`. Your settings stay unless you add `--remove-settings`.
+**Removing it:** find Link Router in Windows' list of installed apps, or press
+**Remove** in **Settings › Advanced**. A small window removes it and asks whether
+to delete your settings too. From a terminal, `linkrouter uninstall` does the
+same and keeps your settings unless you add `--remove-settings`.
 
 ## Usage
 
@@ -154,8 +162,9 @@ the same license.
 <details>
 <summary>Third-party notices</summary>
 
-The Settings window is built with [Slint](https://slint.dev), used under the
-GNU GPL v3. The programs also include open source Rust crates under MIT,
+The Settings and setup windows draw themselves with code from
+[Hookshot](https://github.com/Sirye8/hookshot), by the same author and under the
+same license. The programs also include open source Rust crates under MIT,
 Apache-2.0, BSD, ISC, Zlib, Boost, Unicode and CDLA licenses. [NOTICE](NOTICE) lists
 every crate and version, and [licenses/](licenses) holds each one's license text.
 

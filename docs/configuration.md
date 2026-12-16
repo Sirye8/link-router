@@ -138,8 +138,9 @@ The last three are the only things that use the internet. Each can be turned off
 on its own. Catalog updates are accepted only when they carry the project's
 signature.
 
-The Settings window's theme, accent colour and density only change that window,
-so they are kept in `%APPDATA%\LinkRouter\appearance.json` instead.
+The Settings window's theme, accent colour, background, density and animations
+only change that window, so they are kept in `%APPDATA%\LinkRouter\appearance.json`
+instead.
 
 ## Private links
 
