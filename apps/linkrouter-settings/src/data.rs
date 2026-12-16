@@ -18,7 +18,7 @@ pub enum Tone {
     Bad,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Line {
     pub label: String,
     pub value: String,
@@ -66,7 +66,7 @@ pub struct Scheme {
     pub app: String,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Entry {
     pub id: i64,
     pub time: String,
@@ -138,7 +138,7 @@ pub struct Settings {
 }
 
 /// What the engine and Windows say. Built off the window's thread.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Status {
     pub engine_running: bool,
     pub routing_on: bool,
@@ -153,7 +153,7 @@ pub struct Status {
     pub default_app: String,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct History {
     pub entries: Vec<Entry>,
     pub note: String,
@@ -519,6 +519,23 @@ pub fn setting_value(key: &str, text: &str) -> Result<toml_edit::Value, String> 
 }
 
 pub fn load_status() -> Status {
+    let mut b = engine_status();
+    browser_status(&mut b);
+    b
+}
+
+/// The engine and the default app, with the slower browser checks kept from `last`.
+pub fn quick_status(last: &Status) -> Status {
+    let mut b = engine_status();
+    b.health.extend(last.health.iter().filter(|l| SLOW.contains(&l.label.as_str())).cloned());
+    b.browser = last.browser.clone();
+    b
+}
+
+/// Health lines that `browser_status` adds.
+const SLOW: [&str; 2] = ["Browser extension", "Catalog"];
+
+fn engine_status() -> Status {
     let mut b = Status::default();
     let now = unix_now();
     match dispatch::ask(Request::Status) {
@@ -568,8 +585,12 @@ pub fn load_status() -> Status {
     } else {
         line("Default for web links", format!("{}. Only clicks in browsers with the extension are routed.", b.default_app), Tone::Warn)
     });
+    b
+}
 
-    // The browser extension
+/// Browsers, the helper, the extension and the catalog. These read files and
+/// the registry, so they are checked less often.
+fn browser_status(b: &mut Status) {
     let found = browsers::installed();
     let names: Vec<String> = extension::BROWSERS
         .iter()
@@ -600,7 +621,6 @@ pub fn load_status() -> Status {
     let updated = linkrouter_windows::setup::catalog_update_path().is_file();
     b.health.push(line("Catalog", format!("{}, {}", catalog.version, if updated { "updated, signed" } else { "built in" }), Tone::Good));
     b.browser.push(ext);
-    b
 }
 
 fn civil(days: i64) -> (i64, u32, u32) {

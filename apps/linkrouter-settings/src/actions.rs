@@ -362,16 +362,22 @@ thread_local!(static TICKS: std::cell::Cell<(u32, Option<SystemTime>)> = const {
 
 /// Every two seconds: the configuration when its file changed, and the
 /// history every ten.
-pub fn tick(p: &mut Panel) {
+/// Returns whether anything shown changed.
+pub fn tick(p: &mut Panel) -> bool {
     let (n, last) = TICKS.get();
     let now = modified(&paths::config_file());
+    let mut changed = false;
     if now != last {
         refresh_settings(p);
+        changed = true;
     }
     if n % 5 == 4 {
+        let old = std::mem::take(&mut p.history);
         refresh_history(p);
+        changed |= p.history != old;
     }
     TICKS.set((n + 1, now));
+    changed
 }
 
 /// The engine's status, fetched off this thread so a slow answer never stalls the window.
@@ -380,8 +386,11 @@ static STATUS: Mutex<Option<data::Status>> = Mutex::new(None);
 pub fn watch_status(h: HWND) {
     let target = h.0 as isize;
     std::thread::spawn(move || {
-        loop {
-            let s = data::load_status();
+        let mut last = data::Status::default();
+        for n in 0u32.. {
+            // The browser checks read files, so they run every 30 seconds.
+            let s = if n % 15 == 0 { data::load_status() } else { data::quick_status(&last) };
+            last = s.clone();
             if let Ok(mut slot) = STATUS.lock() {
                 *slot = Some(s);
             }
@@ -394,9 +403,14 @@ pub fn watch_status(h: HWND) {
     });
 }
 
-pub fn take_status(p: &mut Panel) {
-    if let Some(s) = STATUS.lock().ok().and_then(|mut s| s.take()) {
-        p.status = s;
+/// Returns whether the status changed.
+pub fn take_status(p: &mut Panel) -> bool {
+    match STATUS.lock().ok().and_then(|mut s| s.take()) {
+        Some(s) if s != p.status => {
+            p.status = s;
+            true
+        }
+        _ => false,
     }
 }
 

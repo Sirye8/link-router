@@ -351,13 +351,16 @@ impl View for Panel {
                 Some(LRESULT(0))
             }
             WM_TIMER if w.0 == crate::TICK => {
-                crate::actions::tick(self);
-                win::redraw(h);
+                // Nothing is drawn unless something shown changed.
+                if crate::actions::tick(self) {
+                    win::redraw(h);
+                }
                 Some(LRESULT(0))
             }
             crate::STATUS => {
-                crate::actions::take_status(self);
-                win::redraw(h);
+                if crate::actions::take_status(self) {
+                    win::redraw(h);
+                }
                 Some(LRESULT(0))
             }
             crate::SHOW => {
