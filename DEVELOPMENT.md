@@ -32,6 +32,7 @@ for your user; it does not change your default browser.
 | `tools/package.ps1` | Builds the setup file, the release zip and the extension zip, each with a SHA-256 file and a signature |
 | `tools/notices.py` | Regenerates NOTICE and `licenses/` from the crates the programs use |
 | `tools/make-icon.py` | Draws the app, tray and extension icons |
+| `tools/make-social.py` | Draws the social preview picture for the GitHub page |
 
 ## How a link travels
 
