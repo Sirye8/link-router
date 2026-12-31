@@ -76,6 +76,14 @@ enum In {
         /// "1h", "tomorrow" or "forever".
         length: String,
     },
+    /// The general settings for clicks in a browser.
+    SetClicks {
+        clicks: Option<Clicks>,
+        ask_again_minutes: Option<u32>,
+    },
+    SetRouting {
+        enabled: bool,
+    },
     Status {},
     Explain {
         url: String,
@@ -310,6 +318,8 @@ fn handle(msg: In, working: &dyn Fn()) -> Out {
             };
             done(ask(Request::SetChoice { scope, clicks, until }))
         }
+        In::SetClicks { clicks, ask_again_minutes } => done(ask(Request::SetBrowserClicks { clicks, ask_again_minutes })),
+        In::SetRouting { enabled } => done(ask(Request::SetRouting { enabled })),
         In::Pause { choice } => {
             let Some(choice) = PauseChoice::parse(&choice) else { return Out::Error { message: "Unknown pause length.".into() } };
             done(ask(Request::Pause { until: Some(choice.until(unix_now(), input::local_offset_secs())) }))
@@ -399,6 +409,8 @@ mod tests {
         assert!(serde_json::from_str::<In>(r#"{"type":"route","url":"https://a.b","bypass":false,"private":false,"menu":false}"#).is_ok());
         assert!(serde_json::from_str::<In>(r#"{"type":"choose","scope":{"site":"a.b"},"clicks":"app","length":"1h"}"#).is_ok());
         assert!(serde_json::from_str::<In>(r#"{"type":"choose","scope":{"links":"spotify.album"},"clicks":null,"length":"forever"}"#).is_ok());
+        assert!(serde_json::from_str::<In>(r#"{"type":"set_clicks","clicks":"browser","ask_again_minutes":null}"#).is_ok());
+        assert!(serde_json::from_str::<In>(r#"{"type":"set_routing","enabled":false}"#).is_ok());
         assert!(serde_json::from_str::<In>(r#"{"type":"choose","scope":{"program":"cmd.exe"},"clicks":"app","length":"1h"}"#).is_err());
     }
 

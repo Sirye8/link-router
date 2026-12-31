@@ -169,6 +169,13 @@ pub fn set_app_enabled(text: &str, app: &str, category: Option<&str>, enabled: b
     finish(doc)
 }
 
+/// Changes the general settings for clicks in a browser. `None` leaves one as it is.
+pub fn set_browser_clicks(text: &str, clicks: Option<Clicks>, ask_again_minutes: Option<u32>) -> Result<String, String> {
+    let clicks = clicks.map(|c| ("browser_clicks", c.id().into()));
+    let again = ask_again_minutes.map(|m| ("ask_again_minutes", i64::from(m).into()));
+    crate::config::edit_settings(text, &clicks.into_iter().chain(again).collect::<Vec<_>>())
+}
+
 /// Sets or, with `None`, removes a choice for links clicked in a browser.
 pub fn set_browser_choice(text: &str, scope: &Scope, clicks: Option<Clicks>) -> Result<String, String> {
     let (table, key) = match scope {
@@ -272,6 +279,14 @@ notices = "never"
         let body = rule_text(BASE, 1).unwrap();
         assert!(body.starts_with("name = \"Two\""), "{body}");
         assert_eq!(put_rule(BASE, Some(1), &body).unwrap(), BASE);
+    }
+
+    #[test]
+    fn changes_only_the_general_setting_it_is_given() {
+        let one = set_browser_clicks(BASE, Some(Clicks::Browser), None).unwrap();
+        let two = parse_config(&set_browser_clicks(&one, None, Some(15)).unwrap()).unwrap().settings;
+        assert_eq!((two.browser_clicks, two.ask_again_minutes), (Clicks::Browser, 15));
+        assert_eq!(set_browser_clicks(BASE, None, None).unwrap(), BASE);
     }
 
     #[test]

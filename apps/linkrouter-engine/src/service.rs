@@ -194,6 +194,7 @@ impl Service {
             bypass_key: loaded.as_ref().map_or_else(|| "alt".into(), |l| l.config.settings.bypass_key.clone()),
             sites: loaded.as_ref().map_or(Some(Vec::new()), |l| l.router.candidate_sites()),
             hold: loaded.as_ref().map_or(Some(Vec::new()), |l| Choices::new(&l.config, &inner.state.browser_choices, now).hold(&l.router)),
+            browser_clicks: loaded.as_ref().map_or(Clicks::default(), |l| l.config.settings.browser_clicks),
             ask_again_minutes: loaded.as_ref().map_or(60, |l| l.config.settings.ask_again_minutes),
             private_windows: loaded.as_ref().is_some_and(|l| l.config.settings.brave_private_windows),
         }
@@ -371,6 +372,10 @@ impl Service {
                 Ok(message) => Response::Done { message },
                 Err(message) => Response::Error { message },
             }),
+            Request::SetBrowserClicks { clicks, ask_again_minutes } => reply(match self.set_browser_clicks(clicks, ask_again_minutes) {
+                Ok(()) => Response::Done { message: "Saved.".into() },
+                Err(message) => Response::Error { message },
+            }),
             r @ (Request::History { .. } | Request::ClearHistory | Request::OpenFromHistory { .. }) => reply(self.history_request(r)),
             Request::LastLink => {
                 let link = self.lock().last_link.clone();
@@ -416,6 +421,13 @@ impl Service {
             }
             Clicks::Ask | Clicks::Browser => true,
         }
+    }
+
+    fn set_browser_clicks(&self, clicks: Option<Clicks>, ask_again_minutes: Option<u32>) -> Result<(), String> {
+        let text = std::fs::read_to_string(&self.config_path).map_err(|e| format!("Cannot read {}: {e}", self.config_path.display()))?;
+        linkrouter_core::config::save_config_text(&self.config_path, &linkrouter_core::edit::set_browser_clicks(&text, clicks, ask_again_minutes)?)?;
+        self.reload();
+        Ok(())
     }
 
     fn set_choice(&self, scope: Scope, clicks: Option<Clicks>, until: Option<u64>) -> Result<String, String> {

@@ -106,6 +106,11 @@ pub enum Request {
         clicks: Option<Clicks>,
         until: Option<u64>,
     },
+    /// The general settings for clicks in a browser. `None` leaves one as it is.
+    SetBrowserClicks {
+        clicks: Option<Clicks>,
+        ask_again_minutes: Option<u32>,
+    },
     /// Routing history, newest first.
     History {
         search: String,
@@ -153,6 +158,9 @@ pub struct BrowserState {
     /// to open the app there. Clicks elsewhere are left alone.
     #[serde(default)]
     pub hold: Option<Vec<String>>,
+    /// What a click does where nothing else was chosen.
+    #[serde(default)]
+    pub browser_clicks: Clicks,
     /// Minutes before the popup may appear again on the same site.
     #[serde(default)]
     pub ask_again_minutes: u32,
