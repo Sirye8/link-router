@@ -109,7 +109,9 @@ Each file has a `.sha256` checksum and a `.sig` signature next to it.
 
 **Updating:** run `linkrouter update`, or run the new setup file, which tells
 you which version it replaces. Your rules and settings stay. `update` installs a
-release only if its signature matches.
+release only if its signature matches. Both also replace the extension's files,
+but the browser keeps using the old ones until you press **Reload** on its
+extensions page.
 
 **Removing it:** find Link Router in Windows' list of installed apps, or press
 **Remove** in **Settings › Advanced**. A small window removes it and asks whether
@@ -121,6 +123,9 @@ same and keeps your settings unless you add `--remove-settings`.
 Once it is the default for web links, there is nothing to do: click links as
 usual. Open **Link Router** from the Start menu or the tray icon to turn apps
 on or off, write rules, see recent links or pause routing.
+
+The extension's button opens the page you are on in its app. The choices for that
+site, the ones for every other site, pausing and routing are in there too.
 
 Hold **Alt** while clicking to open one link in the browser without being asked.
 To send one straight to the app, right-click it and choose **Open in desktop

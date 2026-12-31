@@ -44,7 +44,46 @@ const CLICKS = [
   ["app-from-other-sites", "App, except on the site"],
   ["browser", "Stay in the browser"],
 ];
+const AGAIN = [[0, "Every time"], [15, "After 15 minutes"], [60, "After an hour"], [240, "After 4 hours"], [1440, "After a day"], [10080, "After a week"]];
 let page = null; // the choice block of the last "explained" reply
+let here = null; // { url, app, incognito } of the page, if an app can open it
+
+function option(value, text) {
+  const o = document.createElement("option");
+  o.value = value;
+  o.textContent = text;
+  return o;
+}
+
+function showGeneral(st) {
+  $("everywhere").hidden = !st.connected;
+  $("routing-row").hidden = !st.connected;
+  $("routing").value = st.routing_on ? "on" : "off";
+  $("general").replaceChildren(...CLICKS.map(([v, t]) => option(v, t)));
+  $("general").value = st.browser_clicks || "ask";
+  const minutes = st.ask_again_minutes ?? 60;
+  const waits = AGAIN.some(([m]) => m === minutes) ? AGAIN : [...AGAIN, [minutes, `After ${minutes} minutes`]];
+  $("again").replaceChildren(...waits.map(([v, t]) => option(v, t)));
+  $("again").value = String(minutes);
+}
+
+async function setGeneral(change) {
+  const r = await host({ type: "set_clicks", clicks: null, ask_again_minutes: null, ...change });
+  $("general-error").hidden = r.type === "done";
+  $("general-error").textContent = r.message || "Not saved.";
+  setTimeout(refresh, 300);
+}
+
+async function openHere() {
+  const { url, app, incognito } = here;
+  $("open").disabled = true;
+  const r = await host({ type: "route", url, bypass: false, private: incognito, menu: true });
+  $("open").disabled = false;
+  const result = $("open-result");
+  result.hidden = false;
+  result.className = r.handled ? "muted" : "bad";
+  result.textContent = r.handled ? `Opened in ${app}. The page stays open here.` : `${app} didn't open. ${r.text || r.message || ""}`;
+}
 
 function explainClicks(r) {
   const app = r.app || r.destination;
@@ -59,17 +98,17 @@ function explainClicks(r) {
 }
 
 function fill(select, found) {
-  const options = [["", "No choice of its own"], ...CLICKS].map(([value, text]) => {
-    const o = document.createElement("option");
-    o.value = value;
-    o.textContent = found && found.until && found.clicks === value ? `${text} (${untilText(found.until)} left)` : text;
-    return o;
-  });
+  const options = [["", "No choice of its own"], ...CLICKS].map(([value, text]) =>
+    option(value, found && found.until && found.clicks === value ? `${text} (${untilText(found.until)} left)` : text)
+  );
   select.replaceChildren(...options);
   select.value = found ? found.clicks : "";
 }
 
 function showChoices(r, tab) {
+  here = r.type === "explained" && r.app ? { url: tab.url, app: r.app, incognito: tab.incognito } : null;
+  $("open-row").hidden = !here;
+  if (here) $("open").textContent = `Open in ${here.app}`;
   page = r.type === "explained" && r.app && !tab.incognito ? r.choice : null;
   $("choices").hidden = !page;
   if (!page) return;
@@ -122,6 +161,7 @@ async function showStatus(st) {
 
 async function refresh() {
   const st = await showState();
+  showGeneral(st);
   await Promise.all([showPage(st), showStatus(st)]);
 }
 
@@ -133,6 +173,13 @@ document.querySelectorAll("[data-pause]").forEach((b) =>
 );
 $("for-site").addEventListener("change", (e) => choose(e.target, { site: page.site }));
 $("for-links").addEventListener("change", (e) => choose(e.target, { links: page.key }));
+$("open").addEventListener("click", openHere);
+$("general").addEventListener("change", (e) => setGeneral({ clicks: e.target.value }));
+$("again").addEventListener("change", (e) => setGeneral({ ask_again_minutes: Number(e.target.value) }));
+$("routing").addEventListener("change", async (e) => {
+  await host({ type: "set_routing", enabled: e.target.value === "on" });
+  setTimeout(refresh, 300);
+});
 $("resume").addEventListener("click", async () => {
   await host({ type: "resume" });
   setTimeout(refresh, 300);

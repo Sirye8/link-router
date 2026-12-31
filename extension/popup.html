@@ -11,6 +11,33 @@
     <span id="dot" class="dot" title=""></span>
   </header>
 
+  <section class="box">
+    <h2>This page</h2>
+    <p id="site" class="mono">—</p>
+    <p id="explain" class="muted">—</p>
+    <div class="row" id="open-row" hidden><button id="open" class="primary wide"></button></div>
+    <p id="open-result" role="status" hidden></p>
+    <div id="choices" hidden>
+      <label><span id="site-label">Links to this site</span><select id="for-site"></select></label>
+      <label><span id="kind-label">Only this kind</span><select id="for-links"></select></label>
+      <label><span>Keep a new choice</span>
+        <select id="length">
+          <option value="forever">Always</option>
+          <option value="1h">For 1 hour</option>
+          <option value="tomorrow">Until tomorrow</option>
+        </select>
+      </label>
+      <p id="choice-error" class="bad" role="alert" hidden></p>
+    </div>
+  </section>
+
+  <section class="box" id="everywhere" hidden>
+    <h2>Every other site</h2>
+    <label><span>When an app can open a link</span><select id="general"></select></label>
+    <label><span>Ask again on the same site</span><select id="again"></select></label>
+    <p id="general-error" class="bad" role="alert" hidden></p>
+  </section>
+
   <section id="status-box" class="box">
     <p id="status">Connecting…</p>
     <p id="error" class="muted" hidden></p>
@@ -25,24 +52,9 @@
     <div class="row" id="reconnect-row" hidden>
       <button id="reconnect" class="primary">Reconnect</button>
     </div>
-  </section>
-
-  <section class="box">
-    <h2>This page</h2>
-    <p id="site" class="mono">—</p>
-    <p id="explain" class="muted">—</p>
-    <div id="choices" hidden>
-      <label><span id="site-label">Links to this site</span><select id="for-site"></select></label>
-      <label><span id="kind-label">Only this kind</span><select id="for-links"></select></label>
-      <label><span>Keep a new choice</span>
-        <select id="length">
-          <option value="forever">Always</option>
-          <option value="1h">For 1 hour</option>
-          <option value="tomorrow">Until tomorrow</option>
-        </select>
-      </label>
-      <p id="choice-error" class="bad" role="alert" hidden></p>
-    </div>
+    <label id="routing-row"><span>Routing</span>
+      <select id="routing"><option value="on">On</option><option value="off">Off</option></select>
+    </label>
   </section>
 
   <section class="box">

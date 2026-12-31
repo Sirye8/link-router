@@ -29,6 +29,8 @@ button { font: inherit; border: 1px solid var(--line); background: var(--bg); co
   border-radius: 6px; padding: 5px 10px; cursor: pointer; }
 button:hover { border-color: var(--accent); }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.wide { flex: 1; font-weight: 600; min-height: 32px; }
+button:disabled { opacity: .6; cursor: default; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 ul { list-style: none; margin: 0; padding: 0; }
 li { padding: 3px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; font-size: 12px; }
