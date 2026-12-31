@@ -151,6 +151,8 @@ fn run_tests(catalog: &Catalog, p: &mut Problems) {
             app_order: vec![],
             apps,
             rules: vec![],
+            browser_sites: BTreeMap::new(),
+            browser_links: BTreeMap::new(),
             settings: Default::default(),
         };
         let router = match Router::new(&config, catalog) {

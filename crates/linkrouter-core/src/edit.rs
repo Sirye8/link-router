@@ -4,6 +4,7 @@
 
 use toml_edit::{ArrayOfTables, DocumentMut, Item, Table, value};
 
+use crate::choices::{Clicks, Scope};
 use crate::config::parse_config;
 
 fn parse(text: &str) -> Result<DocumentMut, String> {
@@ -168,6 +169,30 @@ pub fn set_app_enabled(text: &str, app: &str, category: Option<&str>, enabled: b
     finish(doc)
 }
 
+/// Sets or, with `None`, removes a choice for links clicked in a browser.
+pub fn set_browser_choice(text: &str, scope: &Scope, clicks: Option<Clicks>) -> Result<String, String> {
+    let (table, key) = match scope {
+        Scope::Site(s) => ("browser_sites", s),
+        Scope::Links(k) => ("browser_links", k),
+    };
+    let mut doc = parse(text)?;
+    if doc.get(table).is_none() {
+        if clicks.is_none() {
+            return Ok(text.to_owned());
+        }
+        doc[table] = Item::Table(Table::new());
+    }
+    let t = doc[table].as_table_like_mut().ok_or_else(|| format!("`{table}` must be a table"))?;
+    match clicks {
+        Some(c) => drop(t.insert(key, value(c.id()))),
+        None => drop(t.remove(key)),
+    }
+    if t.is_empty() {
+        doc.remove(table);
+    }
+    finish(doc)
+}
+
 /// Sets a top-level key such as `fallback_browser`.
 pub fn set_top(text: &str, key: &str, v: toml_edit::Value) -> Result<String, String> {
     let mut doc = parse(text)?;
@@ -247,6 +272,19 @@ notices = "never"
         let body = rule_text(BASE, 1).unwrap();
         assert!(body.starts_with("name = \"Two\""), "{body}");
         assert_eq!(put_rule(BASE, Some(1), &body).unwrap(), BASE);
+    }
+
+    #[test]
+    fn sets_and_removes_browser_choices() {
+        let site = Scope::Site("open.spotify.com".into());
+        let kind = Scope::Links("spotify.album".into());
+        let one = set_browser_choice(BASE, &site, Some(Clicks::App)).unwrap();
+        let two = set_browser_choice(&one, &kind, Some(Clicks::Browser)).unwrap();
+        let c = parse_config(&two).unwrap();
+        assert_eq!((c.browser_sites["open.spotify.com"], c.browser_links["spotify.album"]), (Clicks::App, Clicks::Browser));
+        assert_eq!(set_browser_choice(&two, &kind, None).unwrap(), one);
+        assert_eq!(set_browser_choice(&one, &site, None).unwrap().trim(), BASE.trim());
+        assert_eq!(set_browser_choice(BASE, &site, None).unwrap(), BASE);
     }
 
     #[test]

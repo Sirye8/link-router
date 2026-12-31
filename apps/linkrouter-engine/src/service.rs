@@ -9,8 +9,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use linkrouter_core::choices::{Choices, Clicks, Scope, Timed};
 use linkrouter_core::guard::{Guard, Verdict};
-use linkrouter_core::ipc::{BrowserState, EngineStatus, Request, Response, Source, VERSION};
+use linkrouter_core::ipc::{BrowserClicks, BrowserState, EngineStatus, Request, Response, Source, VERSION};
 use linkrouter_core::model::{Catalog, Config, GameMode, Notices};
 use linkrouter_core::resolve::Resolver;
 use linkrouter_core::router::parse_link;
@@ -53,6 +54,8 @@ const MAX_HELD: usize = 20;
 const WATCH_LIMIT: Duration = Duration::from_secs(25);
 /// How many full links are kept in memory for "Open in browser" in history.
 const HISTORY_LINKS: usize = 200;
+/// After a link was deliberately opened in the browser, its site is not offered an app for this long.
+const QUIET: Duration = Duration::from_secs(60);
 /// How many recent links the status keeps.
 const RECENT: usize = 8;
 
@@ -91,6 +94,17 @@ struct Inner {
     notice_tokens: HashMap<String, (String, Instant)>,
     notice_counts: HashMap<String, u32>,
     resolved: HashMap<String, (Result<String, String>, Instant)>,
+    /// Hosts of links the user has just sent to the browser.
+    quiet: HashMap<String, Instant>,
+}
+
+impl Inner {
+    fn keep_quiet(&mut self, url: &str) {
+        self.quiet.retain(|_, at| at.elapsed() < QUIET);
+        if let Some(host) = parse_link(url).ok().and_then(|u| u.host_str().map(str::to_owned)) {
+            self.quiet.insert(host, Instant::now());
+        }
+    }
 }
 
 pub struct Service {
@@ -123,6 +137,7 @@ impl Service {
                 notice_tokens: HashMap::new(),
                 notice_counts: HashMap::new(),
                 resolved: HashMap::new(),
+                quiet: HashMap::new(),
             }),
             next_id: AtomicU64::new(1),
             log,
@@ -178,14 +193,24 @@ impl Service {
             paused_until,
             bypass_key: loaded.as_ref().map_or_else(|| "alt".into(), |l| l.config.settings.bypass_key.clone()),
             sites: loaded.as_ref().map_or(Some(Vec::new()), |l| l.router.candidate_sites()),
+            hold: loaded.as_ref().map_or(Some(Vec::new()), |l| Choices::new(&l.config, &inner.state.browser_choices, now).hold(&l.router)),
+            ask_again_minutes: loaded.as_ref().map_or(60, |l| l.config.settings.ask_again_minutes),
             private_windows: loaded.as_ref().is_some_and(|l| l.config.settings.brave_private_windows),
         }
     }
 
     fn watch_browser_state(&self, seen: u64) -> BrowserState {
+        // A pause or a timed choice may end while waiting. Nothing else announces that.
+        let started = unix_now();
+        let end = self.lock().state.next_end(started);
+        let limit = end.map_or(WATCH_LIMIT, |t| WATCH_LIMIT.min(Duration::from_secs(t - started)));
         let g = self.generation.lock().unwrap_or_else(|e| e.into_inner());
         // Release the lock before browser_state() takes it again.
-        drop(self.generation_changed.wait_timeout_while(g, WATCH_LIMIT, |g| *g == seen));
+        drop(self.generation_changed.wait_timeout_while(g, limit, |g| *g == seen));
+        if end.is_some_and(|t| t <= unix_now()) {
+            self.lock().state.browser_choices.retain(|c| c.until > unix_now());
+            self.changed();
+        }
         self.browser_state()
     }
 
@@ -269,6 +294,7 @@ impl Service {
             rules_off_after_loop: inner.state.rules_off_after_loop.clone(),
             has_last_link: inner.last_link.is_some(),
             links_waiting: inner.held.len(),
+            browser_choices: inner.state.browser_choices.iter().filter(|c| c.until > now).cloned().collect(),
             recent: inner.recent.iter().cloned().collect(),
         }
     }
@@ -283,8 +309,8 @@ impl Service {
     /// example `Working` and then the decision.
     pub fn handle(&self, request: Request, reply: &mut dyn FnMut(Response)) {
         match request {
-            Request::Route { url, ctx, source } => {
-                let answer = self.route(&url, ctx, source, reply);
+            Request::Route { url, ctx, source, page } => {
+                let answer = self.route(&url, ctx, source, page.as_deref(), reply);
                 reply(answer);
             }
             Request::Report { id, ok, used_fallback, text } => self.report(id, ok, used_fallback, &text),
@@ -333,10 +359,17 @@ impl Service {
             Request::WatchBrowserState { generation } => reply(Response::BrowserState(self.watch_browser_state(generation))),
             Request::Explain { url } => reply(match self.loaded() {
                 Some(l) => match l.router.route(&url, Context { private: true, ..Context::default() }) {
-                    Ok(d) => Response::Explained { decision: Box::new(d) },
+                    Ok(d) => {
+                        let clicks = self.browser_clicks(&l, &d);
+                        Response::Explained { decision: Box::new(d), clicks }
+                    }
                     Err(e) => Response::Error { message: e },
                 },
                 None => Response::Error { message: "The configuration is not loaded.".into() },
+            }),
+            Request::SetChoice { scope, clicks, until } => reply(match self.set_choice(scope, clicks, until) {
+                Ok(message) => Response::Done { message },
+                Err(message) => Response::Error { message },
             }),
             r @ (Request::History { .. } | Request::ClearHistory | Request::OpenFromHistory { .. }) => reply(self.history_request(r)),
             Request::LastLink => {
@@ -354,6 +387,70 @@ impl Service {
                 });
             }
         }
+    }
+
+    /// What a click in a browser does with this link, if a rule matched it.
+    fn browser_clicks(&self, loaded: &Loaded, d: &Decision) -> Option<BrowserClicks> {
+        let rule = &d.matches[d.winner?];
+        let site = parse_link(&d.url).ok()?.host_str()?.to_owned();
+        let inner = self.lock();
+        let choices = Choices::new(&loaded.config, &inner.state.browser_choices, unix_now());
+        Some(BrowserClicks {
+            now: choices.find(&site, &rule.key),
+            for_site: choices.exact(&Scope::Site(site.clone())),
+            for_links: choices.exact(&Scope::Links(rule.key.clone())),
+            quiet: inner.quiet.get(&site).is_some_and(|at| at.elapsed() < QUIET),
+            key: rule.key.clone(),
+            site,
+        })
+    }
+
+    /// True if a link clicked in a browser should stay there.
+    fn stays_in_browser(&self, loaded: &Loaded, d: &Decision, page: Option<&str>) -> bool {
+        let Some(c) = self.browser_clicks(loaded, d) else { return false };
+        match c.now.clicks {
+            Clicks::App => false,
+            Clicks::AppFromOtherSites => {
+                let app = d.winner.and_then(|i| d.matches[i].app.as_deref());
+                page.is_some_and(|p| loaded.router.same_place(app, p, &c.site))
+            }
+            Clicks::Ask | Clicks::Browser => true,
+        }
+    }
+
+    fn set_choice(&self, scope: Scope, clicks: Option<Clicks>, until: Option<u64>) -> Result<String, String> {
+        let scope = scope.checked()?;
+        let loaded = self.loaded().ok_or("The configuration is not loaded.")?;
+        let now = unix_now();
+        if clicks.is_some()
+            && let Scope::Links(k) = &scope
+            && !loaded.router.rules().iter().any(|r| r.key == *k)
+        {
+            return Err(format!("There is no kind of link called \"{k}\"."));
+        }
+        if until.is_some_and(|t| t <= now) {
+            return Err("That time has already passed.".into());
+        }
+        // A choice for good replaces a timed one; a timed one leaves the other in place for afterwards.
+        if until.is_none() {
+            let text = std::fs::read_to_string(&self.config_path).map_err(|e| format!("Cannot read {}: {e}", self.config_path.display()))?;
+            let new = linkrouter_core::edit::set_browser_choice(&text, &scope, clicks)?;
+            if new != text {
+                linkrouter_core::config::save_config_text(&self.config_path, &new)?;
+            }
+        }
+        self.update_state(|s| {
+            s.browser_choices.retain(|c| c.scope != scope && c.until > now);
+            if let (Some(clicks), Some(until)) = (clicks, until) {
+                s.browser_choices.push(Timed { clicks, until, scope });
+            }
+        });
+        if until.is_none() {
+            self.reload();
+        } else {
+            self.changed();
+        }
+        Ok("Saved.".into())
     }
 
     fn record_history(&self, p: &Pending, ok: bool, text: &str) {
@@ -453,13 +550,14 @@ impl Service {
         let Some(loaded) = self.loaded() else {
             return Response::Error { message: "The configuration is not loaded.".into() };
         };
+        self.lock().keep_quiet(url);
         match parse_link(url) {
             Ok(parsed) => Response::Launch { step: loaded.router.fallback_step(&parsed), text: text.into() },
             Err(e) => Response::Error { message: e },
         }
     }
 
-    fn route(&self, url: &str, mut ctx: Context, source: Source, reply: &mut dyn FnMut(Response)) -> Response {
+    fn route(&self, url: &str, mut ctx: Context, source: Source, page: Option<&str>, reply: &mut dyn FnMut(Response)) -> Response {
         let Some(loaded) = self.loaded() else {
             let problem = self.lock().config_problem.clone().unwrap_or_default();
             return Response::Error { message: format!("The configuration has problems: {problem}") };
@@ -481,6 +579,20 @@ impl Service {
             .and_then(|u| linkrouter_core::tracking::clean(&u, &loaded.catalog.tracking, &settings.never_clean))
             .map(String::from);
         let url = cleaned.as_deref().unwrap_or(url);
+        if ctx.bypass {
+            self.lock().keep_quiet(url);
+        }
+        if source == Source::Extension && !ctx.bypass && !ctx.paused {
+            match loaded.router.route(url, ctx) {
+                // Nothing opens, so there is nothing to remember, hold for a game or write down.
+                Ok(mut d) if self.stays_in_browser(&loaded, &d, page) => {
+                    d.outcome = Outcome::Fallback { reason: "Links like this stay in the browser when clicked there.".into() };
+                    return Response::Route { id: 0, decision: Box::new(d) };
+                }
+                Ok(_) => {}
+                Err(e) => return Response::Error { message: e },
+            }
+        }
         let verdict = self.lock().guard.check(url, Instant::now());
         let mut decision = match loaded.router.route(url, ctx) {
             Ok(d) => d,

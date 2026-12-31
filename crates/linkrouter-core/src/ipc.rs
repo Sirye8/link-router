@@ -10,6 +10,7 @@ use std::io::{Read, Write};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use crate::choices::{Clicks, Found, Scope, Timed};
 use crate::router::{Context, Decision, Step};
 
 /// Largest message either side accepts.
@@ -55,6 +56,9 @@ pub enum Request {
         url: String,
         ctx: Context,
         source: Source,
+        /// The host of the page the link was clicked on, from the extension.
+        #[serde(default)]
+        page: Option<String>,
     },
     /// What happened when the caller launched a routed link.
     Report {
@@ -92,6 +96,13 @@ pub enum Request {
     /// What would happen to a link, without opening it (the extension popup).
     Explain {
         url: String,
+    },
+    /// Choose what clicks in a browser do. `None` takes the choice back.
+    /// With `until` (Unix time) it ends by itself.
+    SetChoice {
+        scope: Scope,
+        clicks: Option<Clicks>,
+        until: Option<u64>,
     },
     /// Routing history, newest first.
     History {
@@ -133,11 +144,31 @@ pub struct BrowserState {
     pub paused_until: Option<u64>,
     /// `alt` or `off`.
     pub bypass_key: String,
-    /// Sites whose clicks are held: `host` or `*.domain`. `None` means every
+    /// Sites with links some rule matches: `host` or `*.domain`. `None` means every
     /// site, because some rule is not limited to particular sites.
     pub sites: Option<Vec<String>>,
+    /// The part of `sites` whose clicks must be held, because the user chose
+    /// to open the app there. Clicks elsewhere are left alone.
+    #[serde(default)]
+    pub hold: Option<Vec<String>>,
+    /// Minutes before the popup may appear again on the same site.
+    #[serde(default)]
+    pub ask_again_minutes: u32,
     /// Route links clicked in private windows too.
     pub private_windows: bool,
+}
+
+/// What a click in a browser does with one link, and the choices behind it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BrowserClicks {
+    pub now: Found,
+    /// The host and the kind of link that a new choice would be about.
+    pub site: String,
+    pub key: String,
+    pub for_site: Option<Found>,
+    pub for_links: Option<Found>,
+    /// The user has just sent a link on this site to the browser, so don't ask.
+    pub quiet: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -166,6 +197,9 @@ pub enum Response {
     /// The answer to `Explain`.
     Explained {
         decision: Box<Decision>,
+        /// What a click in a browser does, if a rule matched.
+        #[serde(default)]
+        clicks: Option<BrowserClicks>,
     },
     History {
         entries: Vec<HistoryEntry>,
@@ -189,6 +223,8 @@ pub struct EngineStatus {
     pub rules_off_after_loop: Vec<String>,
     pub has_last_link: bool,
     pub links_waiting: usize,
+    #[serde(default)]
+    pub browser_choices: Vec<Timed>,
     /// The latest routed links, newest first, without private ones.
     #[serde(default)]
     pub recent: Vec<String>,
@@ -223,7 +259,7 @@ mod tests {
 
     #[test]
     fn round_trip() {
-        let msg = Envelope::new(Request::Route { url: "https://a.com/".into(), ctx: Context::default(), source: Source::Windows });
+        let msg = Envelope::new(Request::Route { url: "https://a.com/".into(), ctx: Context::default(), source: Source::Windows, page: None });
         let mut buf = Vec::new();
         write_message(&mut buf, &msg).unwrap();
         let back: Envelope<Request> = read_message(&mut buf.as_slice()).unwrap();

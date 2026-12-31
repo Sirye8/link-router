@@ -4,6 +4,7 @@
 //! launching is done by `linkrouter-windows`.
 
 pub mod catalog;
+pub mod choices;
 pub mod config;
 pub mod edit;
 pub mod guard;

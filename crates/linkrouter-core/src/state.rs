@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::choices::Timed;
+
 /// Crashes counted for "stop restarting".
 pub const CRASH_LIMIT: usize = 3;
 /// The window those crashes must fall in.
@@ -36,6 +38,8 @@ pub struct State {
     pub last_update_check: u64,
     /// The newest app version already announced, so it is announced once.
     pub update_announced: Option<String>,
+    /// Choices for links clicked in a browser that end by themselves.
+    pub browser_choices: Vec<Timed>,
 }
 
 impl State {
@@ -60,6 +64,11 @@ impl State {
         };
         write().map_err(|e| e.to_string())?;
         fs::rename(&tmp, &path).map_err(|e| e.to_string())
+    }
+
+    /// The next moment a pause or a timed choice ends.
+    pub fn next_end(&self, now: u64) -> Option<u64> {
+        self.browser_choices.iter().map(|c| c.until).chain(self.pause_until).filter(|&t| t > now).min()
     }
 
     pub fn paused(&self, now: u64) -> bool {

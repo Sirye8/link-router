@@ -14,12 +14,13 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use linkrouter_core::choices::{Clicks, Found, Scope};
 use linkrouter_core::ipc::{BrowserState, Request, Response, Source};
 use linkrouter_core::state::{PauseChoice, unix_now};
 use linkrouter_core::{Context, Outcome, Plan, Step};
 use linkrouter_windows::client::{ANSWER_LIMIT, Engine, START_LIMIT, WORKING_LIMIT};
 use linkrouter_windows::extension::{Browser, calling_browser};
-use linkrouter_windows::{input, launch, paths, setup};
+use linkrouter_windows::{input, launch, paths, registry, setup};
 use serde::{Deserialize, Serialize};
 
 /// The extension's ID, fixed by the `key` in its manifest.
@@ -64,6 +65,16 @@ enum In {
         bypass: bool,
         private: bool,
         menu: bool,
+        /// The host of the page it was clicked on.
+        #[serde(default)]
+        page: Option<String>,
+    },
+    /// What clicks do on a site, or for one kind of link. No `clicks` takes the choice back.
+    Choose {
+        scope: Scope,
+        clicks: Option<Clicks>,
+        /// "1h", "tomorrow" or "forever".
+        length: String,
     },
     Status {},
     Explain {
@@ -104,6 +115,13 @@ enum Out {
         rule: Option<String>,
         destination: String,
         opens_app: bool,
+        /// The app that would open, if it is installed.
+        app: Option<String>,
+        /// The kind of link, such as "Albums".
+        kind: Option<String>,
+        /// An invitation or another link that may carry a secret.
+        sensitive: bool,
+        choice: Option<Choice>,
     },
     Done {
         message: String,
@@ -111,6 +129,17 @@ enum Out {
     Error {
         message: String,
     },
+}
+
+/// What clicks on a link like the explained one do.
+#[derive(Debug, Serialize)]
+struct Choice {
+    clicks: Clicks,
+    site: String,
+    key: String,
+    for_site: Option<Found>,
+    for_links: Option<Found>,
+    quiet: bool,
 }
 
 /// A message to the extension. `req` is 0 for messages nobody asked for.
@@ -228,7 +257,7 @@ fn ask(request: Request) -> Result<Response, String> {
 
 fn handle(msg: In, working: &dyn Fn()) -> Out {
     match msg {
-        In::Route { url, bypass, private, menu } => route(&url, bypass, private, menu, working),
+        In::Route { url, bypass, private, menu, page } => route(&url, bypass, private, menu, page, working),
         In::Status {} => match ask(Request::Status) {
             Ok(Response::Status(st)) => {
                 Out::Status { version: st.version, recent: st.recent, links_waiting: st.links_waiting, config_problem: st.config_problem }
@@ -237,20 +266,50 @@ fn handle(msg: In, working: &dyn Fn()) -> Out {
             Err(e) => Out::Error { message: e },
         },
         In::Explain { url } => match ask(Request::Explain { url }) {
-            Ok(Response::Explained { decision }) => {
-                let rule = decision.winner.map(|i| decision.matches[i].name.clone());
+            Ok(Response::Explained { decision, clicks }) => {
+                let winner = decision.winner.map(|i| &decision.matches[i]);
                 let (destination, opens_app) = match &decision.outcome {
                     Outcome::Open(step) => (step.label.clone(), !stays_here(step)),
                     Outcome::Resolve { .. } => ("the app the short link points to".into(), true),
                     Outcome::Fallback { reason } => (format!("{} ({reason})", caller_name()), false),
                     other => (format!("{other:?}"), false),
                 };
-                Out::Explained { display: decision.display, rule, destination, opens_app }
+                let app = match &decision.outcome {
+                    Outcome::Open(step) if opens_app && !matches!(&step.plan, Plan::OpenUri { scheme, .. } if !registry::scheme_registered(scheme)) => {
+                        Some(step.label.clone())
+                    }
+                    _ => None,
+                };
+                Out::Explained {
+                    rule: winner.map(|w| w.name.clone()),
+                    kind: winner.map(|w| if w.app.is_some() { w.category.clone() } else { None }.unwrap_or_else(|| w.name.clone())),
+                    sensitive: decision.sensitive,
+                    choice: clicks.map(|c| Choice {
+                        clicks: c.now.clicks,
+                        site: c.site,
+                        key: c.key,
+                        for_site: c.for_site,
+                        for_links: c.for_links,
+                        quiet: c.quiet,
+                    }),
+                    display: decision.display.clone(),
+                    destination,
+                    opens_app,
+                    app,
+                }
             }
             Ok(Response::Error { message }) => Out::Error { message },
             Ok(other) => Out::Error { message: format!("Unexpected answer: {other:?}") },
             Err(e) => Out::Error { message: e },
         },
+        In::Choose { scope, clicks, length } => {
+            let until = match PauseChoice::parse(&length) {
+                Some(PauseChoice::UntilResumed) => None,
+                Some(c) => Some(c.until(unix_now(), input::local_offset_secs())),
+                None => return Out::Error { message: "Unknown length of time.".into() },
+            };
+            done(ask(Request::SetChoice { scope, clicks, until }))
+        }
         In::Pause { choice } => {
             let Some(choice) = PauseChoice::parse(&choice) else { return Out::Error { message: "Unknown pause length.".into() } };
             done(ask(Request::Pause { until: Some(choice.until(unix_now(), input::local_offset_secs())) }))
@@ -275,7 +334,7 @@ fn done(r: Result<Response, String>) -> Out {
 /// Asks the engine about a clicked link. Opens it only if it goes to an app;
 /// links that stay in this browser are handed back so it opens them in the
 /// same tab, window and container as it would have.
-fn route(url: &str, bypass: bool, private: bool, menu: bool, working: &dyn Fn()) -> Out {
+fn route(url: &str, bypass: bool, private: bool, menu: bool, page: Option<String>, working: &dyn Fn()) -> Out {
     let not_handled = |text: String| Out::Routed { handled: false, text };
     let mut engine = match Engine::connect(true) {
         Ok(e) => e,
@@ -283,7 +342,7 @@ fn route(url: &str, bypass: bool, private: bool, menu: bool, working: &dyn Fn())
     };
     let ctx = Context { bypass, private, ..Context::default() };
     let source = if menu { Source::CommandLine } else { Source::Extension };
-    if let Err(e) = engine.send(Request::Route { url: url.to_owned(), ctx, source }) {
+    if let Err(e) = engine.send(Request::Route { url: url.to_owned(), ctx, source, page }) {
         return not_handled(e);
     }
     let mut limit = if engine.started { START_LIMIT } else { ANSWER_LIMIT };
@@ -338,6 +397,9 @@ mod tests {
         assert!(serde_json::from_str::<In>(r#"{"type":"run","program":"cmd.exe"}"#).is_err());
         assert!(serde_json::from_str::<In>(r#"{"type":"resume","extra":1}"#).is_err());
         assert!(serde_json::from_str::<In>(r#"{"type":"route","url":"https://a.b","bypass":false,"private":false,"menu":false}"#).is_ok());
+        assert!(serde_json::from_str::<In>(r#"{"type":"choose","scope":{"site":"a.b"},"clicks":"app","length":"1h"}"#).is_ok());
+        assert!(serde_json::from_str::<In>(r#"{"type":"choose","scope":{"links":"spotify.album"},"clicks":null,"length":"forever"}"#).is_ok());
+        assert!(serde_json::from_str::<In>(r#"{"type":"choose","scope":{"program":"cmd.exe"},"clicks":"app","length":"1h"}"#).is_err());
     }
 
     #[test]

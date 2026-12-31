@@ -28,7 +28,7 @@ pub fn open_link(url: &str, ctx: Context, source: Source) -> Result<Outcome, Str
         Err(why) => return open_in_browser(url, &why.describe()).map(|text| Outcome { text, engine_unavailable: true }),
     };
     let first_limit = if engine.started { START_LIMIT } else { ANSWER_LIMIT };
-    if let Err(e) = engine.send(Request::Route { url: url.to_owned(), ctx, source }) {
+    if let Err(e) = engine.send(Request::Route { url: url.to_owned(), ctx, source, page: None }) {
         return open_in_browser(url, &format!("The engine could not be reached: {e}")).map(|text| Outcome { text, engine_unavailable: true });
     }
     let mut limit = first_limit;

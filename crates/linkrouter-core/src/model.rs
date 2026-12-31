@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::choices::Clicks;
+
 /// Conditions a link must meet. Every field that is set must match (AND).
 /// `any` adds alternatives (OR) and `exclude` adds exceptions (NOT).
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
@@ -185,6 +187,13 @@ pub struct Config {
     /// Custom rules, checked first, top to bottom.
     #[serde(default, rename = "rule", skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<Rule>,
+    /// Links clicked in a browser, by site. Covers subdomains too.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub browser_sites: BTreeMap<String, Clicks>,
+    /// Links clicked in a browser, by kind: `app.category`, or the id or name
+    /// of a custom rule. Goes before `browser_sites`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub browser_links: BTreeMap<String, Clicks>,
     #[serde(default)]
     pub settings: Settings,
 }
@@ -199,6 +208,10 @@ pub struct Settings {
     pub notices: Notices,
     /// Key held while clicking to open a link in the browser: "alt" or "off".
     pub bypass_key: String,
+    /// What a click in a browser does when an app could open the link.
+    pub browser_clicks: Clicks,
+    /// Minutes before the popup may offer the app again on the same site. 0 means every time.
+    pub ask_again_minutes: u32,
     /// Shortcut that routes the link on the clipboard, such as "Ctrl+Alt+L". Empty turns it off.
     pub open_copied_link_shortcut: String,
     /// What happens to links while a full-screen game or presentation is in front.
@@ -226,6 +239,8 @@ impl Default for Settings {
             show_tray_icon: true,
             notices: Notices::FirstThree,
             bypass_key: "alt".into(),
+            browser_clicks: Clicks::Ask,
+            ask_again_minutes: 60,
             open_copied_link_shortcut: "Ctrl+Alt+L".into(),
             game_mode: GameMode::Hold,
             game_programs: Vec::new(),

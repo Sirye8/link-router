@@ -469,7 +469,7 @@ pub fn open_here(service: &Service, url: &str, source: Source) {
 /// Routes and launches a link from inside the engine.
 pub fn open_here_with(service: &Service, url: &str, ctx: linkrouter_core::Context, source: Source) {
     let mut route = None;
-    service.handle(Request::Route { url: url.to_owned(), ctx, source }, &mut |r| {
+    service.handle(Request::Route { url: url.to_owned(), ctx, source, page: None }, &mut |r| {
         if let Response::Route { id, decision } = r {
             route = Some((id, decision));
         } else if let Response::Error { message } = r {

@@ -62,6 +62,7 @@ struct CompiledTarget {
 #[derive(Debug, Clone)]
 struct CompiledRule {
     id: String,
+    key: String,
     name: String,
     tier: Tier,
     /// 1-based position within its tier, as shown to the user.
@@ -121,6 +122,9 @@ pub enum Outcome {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RuleMatch {
     pub id: String,
+    /// Names this kind of link in `browser_links`. Unlike `id`, it stays the
+    /// same when custom rules are moved.
+    pub key: String,
     pub name: String,
     pub tier: Tier,
     pub position: usize,
@@ -236,6 +240,11 @@ impl Router {
         if !(1..=3650).contains(&s.history_days) {
             p.errors.push("settings.history_days must be between 1 and 3650".into());
         }
+        for site in config.browser_sites.keys() {
+            if crate::matcher::normalize_host(site).as_ref() != Ok(site) {
+                p.errors.push(format!("browser_sites: \"{site}\" is not a site name, such as \"open.spotify.com\""));
+            }
+        }
         for host in &s.never_clean {
             if crate::matcher::normalize_host(host).is_err() {
                 p.errors.push(format!("settings.never_clean: \"{host}\" is not a host name"));
@@ -274,6 +283,7 @@ impl Router {
             let fallback = rule.fallback.as_ref().and_then(|f| compile_target(f, &captures, config, None, &format!("{place} fallback"), &mut p));
             let Some(open) = open else { continue };
             rules.push(CompiledRule {
+                key: rule.id.clone().unwrap_or_else(|| rule.name.clone()),
                 id,
                 name: rule.name.clone(),
                 tier: Tier::Custom,
@@ -345,6 +355,7 @@ impl Router {
                 let fallback = user.fallback.as_ref().and_then(|f| compile_target(f, &captures, config, None, &format!("{place} fallback"), &mut p));
                 rules.push(CompiledRule {
                     id: format!("{}.{}", integration.id, cat.id),
+                    key: format!("{}.{}", integration.id, cat.id),
                     name: place,
                     tier: if edited { Tier::App } else { Tier::Catalog },
                     position: app_pos + 1,
@@ -376,6 +387,14 @@ impl Router {
             let n = &mut next[rule.tier as usize];
             *n += 1;
             rule.position = *n;
+        }
+
+        for key in config.browser_links.keys() {
+            let known = catalog.integrations.iter().any(|i| i.categories.iter().any(|c| format!("{}.{}", i.id, c.id) == *key))
+                || config.rules.iter().any(|r| r.id.as_ref().unwrap_or(&r.name) == key);
+            if !known {
+                p.warnings.push(format!("browser_links: there is no kind of link or rule called \"{key}\""));
+            }
         }
 
         if p.errors.is_empty() {
@@ -411,6 +430,21 @@ impl Router {
         sites.sort();
         sites.dedup();
         Some(sites)
+    }
+
+    /// Each active rule's key and the sites it is limited to.
+    pub fn rule_sites(&self) -> Vec<(String, Option<Vec<String>>)> {
+        self.rules.iter().filter(|r| !self.disabled.contains(&r.id)).map(|r| (r.key.clone(), r.matcher.sites())).collect()
+    }
+
+    /// True if a page on `page` belongs with links on `host`: the same site,
+    /// or another site of the same catalog app, such as Steam's store and community.
+    pub fn same_place(&self, app: Option<&str>, page: &str, host: &str) -> bool {
+        let covers = |s: &String| s.strip_prefix("*.").map_or(s == page, |d| page == d || page.ends_with(&s[1..]));
+        crate::choices::same_site(page, host)
+            || app.is_some_and(|app| {
+                self.rules.iter().filter(|r| r.app.as_deref() == Some(app)).filter_map(|r| r.matcher.sites()).any(|sites| sites.iter().any(covers))
+            })
     }
 
     /// The step that opens `url` in the fallback browser.
@@ -538,6 +572,7 @@ impl Router {
 fn rule_match(r: &CompiledRule) -> RuleMatch {
     RuleMatch {
         id: r.id.clone(),
+        key: r.key.clone(),
         name: r.name.clone(),
         tier: r.tier,
         position: r.position,
