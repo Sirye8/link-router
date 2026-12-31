@@ -13,6 +13,11 @@
       "js": ["content.js"],
       "run_at": "document_start",
       "all_frames": true
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["offer.js"],
+      "run_at": "document_start"
     }
   ],
   "action": {

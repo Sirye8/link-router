@@ -38,6 +38,55 @@ async function showState() {
   return st;
 }
 
+const CLICKS = [
+  ["ask", "Ask in a popup"],
+  ["app", "Open the app"],
+  ["app-from-other-sites", "App, except on the site"],
+  ["browser", "Stay in the browser"],
+];
+let page = null; // the choice block of the last "explained" reply
+
+function explainClicks(r) {
+  const app = r.app || r.destination;
+  if (!r.opens_app) return "Links like this stay in this browser.";
+  if (!r.app) return `${r.destination} is not installed, so links like this stay in this browser.`;
+  switch (r.choice && r.choice.clicks) {
+    case "ask": return `Links like this open here, and a small popup offers ${app}.`;
+    case "browser": return `Links like this stay in this browser. A rule for ${app} exists.`;
+    case "app-from-other-sites": return `Links like this open in ${app}, except when clicked on the site itself.`;
+    default: return `Links like this open in ${app}.`;
+  }
+}
+
+function fill(select, found) {
+  const options = [["", "No choice of its own"], ...CLICKS].map(([value, text]) => {
+    const o = document.createElement("option");
+    o.value = value;
+    o.textContent = found && found.until && found.clicks === value ? `${text} (${untilText(found.until)} left)` : text;
+    return o;
+  });
+  select.replaceChildren(...options);
+  select.value = found ? found.clicks : "";
+}
+
+function showChoices(r, tab) {
+  page = r.type === "explained" && r.app && !tab.incognito ? r.choice : null;
+  $("choices").hidden = !page;
+  if (!page) return;
+  $("site-label").textContent = `Links to ${page.site}`;
+  $("kind-label").textContent = `Only: ${r.kind}`;
+  fill($("for-site"), page.for_site);
+  fill($("for-links"), page.for_links);
+}
+
+async function choose(select, scope) {
+  const clicks = select.value || null;
+  const r = await host({ type: "choose", scope, clicks, length: clicks ? $("length").value : "forever" });
+  $("choice-error").hidden = r.type === "done";
+  $("choice-error").textContent = r.message || "Not saved.";
+  refresh();
+}
+
 async function showPage(st) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab || !tab.url || !/^https?:/.test(tab.url)) {
@@ -49,12 +98,11 @@ async function showPage(st) {
   if (!st.connected) return;
   const r = await host({ type: "explain", url: tab.url });
   if (r.type === "explained") {
-    $("explain").textContent = r.opens_app
-      ? `Links like this open in ${r.destination}${r.rule ? ` (${r.rule})` : ""}.`
-      : `Links like this stay in this browser.`;
+    $("explain").textContent = explainClicks(r);
   } else {
     $("explain").textContent = r.message || "";
   }
+  showChoices(r, tab);
 }
 
 async function showStatus(st) {
@@ -83,6 +131,8 @@ document.querySelectorAll("[data-pause]").forEach((b) =>
     setTimeout(refresh, 300);
   })
 );
+$("for-site").addEventListener("change", (e) => choose(e.target, { site: page.site }));
+$("for-links").addEventListener("change", (e) => choose(e.target, { links: page.key }));
 $("resume").addEventListener("click", async () => {
   await host({ type: "resume" });
   setTimeout(refresh, 300);

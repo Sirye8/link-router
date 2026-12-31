@@ -100,12 +100,40 @@ function ask(body, onWorking) {
   });
 }
 
+// ---- the "Open in" popup ----
+
+// When each site was last asked about. Kept in memory by the browser and gone when it closes.
+const lastAsked = async () => (await chrome.storage.session.get("asked")).asked || {};
+
+async function markAsked(key) {
+  const asked = await lastAsked();
+  const now = Date.now();
+  // Old entries are of no use once the longest wait has passed.
+  for (const k in asked) if (now - asked[k] > 7 * 86400000) delete asked[k];
+  asked[key] = now;
+  await chrome.storage.session.set({ asked });
+}
+
+/** What the popup on a page needs, or null if it should not appear. */
+async function offerFor(url, inside) {
+  const r = await ask({ type: "explain", url });
+  const c = r.type === "explained" && r.app && r.choice;
+  if (!c || c.quiet || c.clicks === "browser") return null;
+  // These open the app from elsewhere. Moving around the site itself is no reason to ask.
+  if (c.clicks !== "ask" && inside) return null;
+  // Invitations can be lost by staying in the browser, so they don't wait for the rest of the site.
+  const key = r.sensitive ? `${c.site} ${c.key}` : c.site;
+  const wait = (state.ask_again_minutes ?? 60) * 60000;
+  if (wait && Date.now() - ((await lastAsked())[key] || 0) < wait) return null;
+  return { app: r.app, kind: r.kind, site: c.site, links: c.key, mark: key };
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   switch (msg.type) {
     case "route": {
       const tab = sender.tab;
       const working = () => tab && chrome.tabs.sendMessage(tab.id, { type: "working", cid: msg.cid }, { frameId: sender.frameId }).catch(() => {});
-      ask({ type: "route", url: msg.url, bypass: false, private: !!msg.private, menu: false }, working).then((r) =>
+      ask({ type: "route", url: msg.url, bypass: false, private: !!msg.private, menu: false, page: msg.page || null }, working).then((r) =>
         sendResponse({ handled: r.type === "routed" && r.handled, text: r.text || r.message || "" })
       );
       return true;
@@ -116,6 +144,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       chrome.tabs.create({ url: msg.url, active: false, openerTabId: tab && tab.id, index: tab ? tab.index + 1 : undefined });
       return false;
     }
+    case "offer":
+      offerFor(msg.url, !!msg.inside).then(sendResponse, () => sendResponse(null));
+      return true;
+    case "asked":
+      markAsked(msg.mark);
+      return false;
+    case "quiet":
+      markAsked(msg.host);
+      return false;
     case "host":
       ask(msg.body).then(sendResponse);
       return true;

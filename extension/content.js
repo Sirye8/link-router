@@ -1,7 +1,8 @@
-// Link Router: holds clicks on links to sites the desktop app has rules for,
-// and asks it what to do. Everything else is left alone. If the app routes
-// the link the page stays as it is; otherwise the click is repeated exactly
-// as it was, so the browser opens it in the same tab, window and container.
+// Link Router: holds clicks on links the user chose to open in an app, and
+// asks the desktop app what to do. Everything else is left alone. If the app
+// routes the link the page stays as it is; otherwise the click is repeated
+// exactly as it was, so the browser opens it in the same tab, window and
+// container. offer.js, which runs after this, shows the "Open in" popup.
 (() => {
   const FIRST_LIMIT = 1500; // ms to wait for an answer
   const WORKING_LIMIT = 12000; // ms once the app says it is following a short link
@@ -11,7 +12,7 @@
   const replayed = new WeakSet();
   const extenders = new Map(); // cid -> fn that extends the wait
 
-  chrome.storage.local.get("lr").then((v) => (st = v.lr || null), () => {});
+  const loaded = chrome.storage.local.get("lr").then((v) => void (st = v.lr || null), () => {});
   chrome.storage.onChanged.addListener((c, area) => {
     if (area === "local" && c.lr) st = c.lr.newValue;
   });
@@ -25,10 +26,26 @@
     return !incognito || st.private_windows;
   }
 
-  function onList(host) {
-    if (st.sites === null) return true;
+  function onList(host, list) {
+    if (list === null) return true;
     host = host.toLowerCase();
-    return st.sites.some((s) => (s.startsWith("*.") ? host === s.slice(2) || host.endsWith(s.slice(1)) : host === s));
+    return list.some((s) => (s.startsWith("*.") ? host === s.slice(2) || host.endsWith(s.slice(1)) : host === s));
+  }
+
+  /** Clicks to hold. An older desktop app sends no such list and decides on every site. */
+  const held = () => (st.hold === undefined ? st.sites : st.hold);
+
+  // For offer.js.
+  globalThis.linkRouter = { mayOffer: (host) => active() && onList(host, st.sites), ready: loaded, incognito };
+
+  /** The site in the address bar, also for clicks inside a frame. */
+  function pageHost() {
+    const up = location.ancestorOrigins;
+    try {
+      return new URL(up && up.length ? up[up.length - 1] : location.href).hostname || null;
+    } catch (_) {
+      return null;
+    }
   }
 
   function linkOf(event) {
@@ -73,7 +90,7 @@
         timer = setTimeout(() => done(false), WORKING_LIMIT);
       });
       chrome.runtime
-        .sendMessage({ type: "route", url, private: incognito, cid })
+        .sendMessage({ type: "route", url, private: incognito, page: pageHost(), cid })
         .then((r) => done(!!(r && r.handled)), () => done(false));
     });
   }
@@ -84,7 +101,11 @@
     if (e.type === "auxclick" && e.button !== 1) return;
     if (!active()) return;
     const link = linkOf(e);
-    if (!link || !onList(link.url.hostname)) return;
+    if (!link) return;
+
+    // Left alone, an Alt-click downloads the link, so it is held wherever a rule matches.
+    const bypass = e.altKey && st.bypass_key === "alt";
+    if (!onList(link.url.hostname, bypass ? st.sites : held())) return;
 
     // With the bypass key turned off, Alt-click keeps its usual meaning (download).
     if (e.altKey && st.bypass_key !== "alt") return;
@@ -92,8 +113,9 @@
     e.preventDefault();
     e.stopImmediatePropagation();
 
-    if (e.altKey) {
-      // On these sites Alt opens the link in the browser instead of the app.
+    if (bypass) {
+      // On these sites Alt opens the link in the browser, and the page it opens doesn't offer the app.
+      chrome.runtime.sendMessage({ type: "quiet", host: link.url.hostname }).catch(() => {});
       replay(e, true);
       return;
     }

@@ -31,6 +31,18 @@
     <h2>This page</h2>
     <p id="site" class="mono">—</p>
     <p id="explain" class="muted">—</p>
+    <div id="choices" hidden>
+      <label><span id="site-label">Links to this site</span><select id="for-site"></select></label>
+      <label><span id="kind-label">Only this kind</span><select id="for-links"></select></label>
+      <label><span>Keep a new choice</span>
+        <select id="length">
+          <option value="forever">Always</option>
+          <option value="1h">For 1 hour</option>
+          <option value="tomorrow">Until tomorrow</option>
+        </select>
+      </label>
+      <p id="choice-error" class="bad" role="alert" hidden></p>
+    </div>
   </section>
 
   <section class="box">
