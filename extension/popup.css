@@ -8,11 +8,15 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+html { overflow-x: hidden; scrollbar-width: thin; }
 body { margin: 0; width: 340px; padding: 12px; background: var(--bg); color: var(--fg);
   font: 13px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
 header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 h1 { font-size: 15px; font-weight: 600; margin: 0; flex: 1; }
 h2 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 4px; }
+summary { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); cursor: pointer; }
+summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+details[open] summary { margin-bottom: 4px; }
 p { margin: 0 0 4px; }
 .box { background: var(--box); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 8px; }
 .muted { color: var(--muted); }
@@ -29,6 +33,7 @@ button { font: inherit; border: 1px solid var(--line); background: var(--bg); co
   border-radius: 6px; padding: 5px 10px; cursor: pointer; }
 button:hover { border-color: var(--accent); }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#open-row { margin-bottom: 6px; }
 button.wide { flex: 1; font-weight: 600; min-height: 32px; }
 button:disabled { opacity: .6; cursor: default; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }

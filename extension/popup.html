@@ -31,12 +31,12 @@
     </div>
   </section>
 
-  <section class="box" id="everywhere" hidden>
-    <h2>Every other site</h2>
+  <details class="box" id="everywhere" hidden>
+    <summary>Every other site</summary>
     <label><span>When an app can open a link</span><select id="general"></select></label>
     <label><span>Ask again on the same site</span><select id="again"></select></label>
     <p id="general-error" class="bad" role="alert" hidden></p>
-  </section>
+  </details>
 
   <section id="status-box" class="box">
     <p id="status">Connecting…</p>
@@ -57,10 +57,10 @@
     </label>
   </section>
 
-  <section class="box">
-    <h2>Recent links</h2>
+  <details class="box">
+    <summary>Recent links</summary>
     <ul id="recent"><li class="muted">None yet</li></ul>
-  </section>
+  </details>
 
   <footer>
     <button id="settings">Open Link Router settings</button>
