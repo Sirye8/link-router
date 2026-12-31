@@ -65,6 +65,11 @@ web pages: the page opens as usual and a small popup offers the app.
   Windows accent colour or your own, and a compact layout if you want more on
   screen. A search box finds any setting.
 
+<p align="center">
+  <img src="docs/images/popup.png" alt="The popup that offers to open an album page in Spotify" width="560">
+  <img src="docs/images/toolbar.png" alt="The extension's toolbar popup with its controls" width="190">
+</p>
+
 <table>
   <tr>
     <td><img src="docs/images/apps.png" alt="Apps page with Spotify's link types" width="400"></td>

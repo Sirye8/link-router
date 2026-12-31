@@ -25,7 +25,7 @@ for your user; it does not change your default browser.
 | `apps/linkrouter-engine` | The background engine: named pipe, tray icon, shortcut, notices, game mode, history, daily update checks |
 | `apps/linkrouter-handler` | The small program Windows starts for each web link. It hands the link to the engine |
 | `apps/linkrouter-native-host` | The extension helper. It passes messages between the extension and the engine |
-| `apps/linkrouter-settings` | The Settings window (Slint) |
+| `apps/linkrouter-settings` | The Settings and remove windows |
 | `extension/` | The browser extension for Brave, Chrome and Edge (Manifest V3) |
 | `catalog/builtin.toml` | Built-in apps and their link types, with tests. Signed by `catalog/builtin.toml.sig` |
 | `tools/sign` | Signs the catalog and releases |

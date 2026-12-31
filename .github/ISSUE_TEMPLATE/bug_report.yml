@@ -24,7 +24,7 @@ body:
       label: Where the link was clicked
       options:
         - Another app (Discord, email, chat…)
-        - Brave, with the extension
+        - A browser, with the extension
         - Copied link shortcut
         - Command line
         - Not sure
@@ -42,7 +42,7 @@ body:
     id: version
     attributes:
       label: Link Router version
-      placeholder: "1.0"
+      placeholder: "1.4"
     validations:
       required: true
   - type: input
