@@ -1,5 +1,6 @@
 //! Home, Apps, Rules, Activity and the rule editor.
 
+use linkrouter_core::choices::{Clicks, Scope};
 use linkrouter_ui::gfx::*;
 use linkrouter_ui::ui::*;
 
@@ -202,7 +203,7 @@ impl Panel {
         let open = self.open_app.as_deref() == Some(it.id.as_str());
         let k = f.ui.m.ease(hash(&format!("open{}", it.id)), open as u8 as f32, 200.0);
         let (x, w) = (f.x, f.w);
-        let tw = w - 120.0;
+        let tw = w - 324.0;
         let rows: Vec<f32> = it
             .categories
             .iter()
@@ -262,6 +263,17 @@ impl Panel {
                 }
                 if !c.notes.is_empty() {
                     s.text(&c.notes, r(x + 16.0, ty, tw, h - (ty - y)), CAPTION.wrap(), t.text2);
+                }
+                // What clicks in a browser do with this kind of link.
+                let d = r(x + w - 276.0, y + (h - 32.0) / 2.0, 200.0, 32.0);
+                if it.enabled && c.enabled && clip.has(d.x, d.y + 16.0) {
+                    let names: Vec<String> = std::iter::once("In browsers: as usual").chain(crate::prefs::CLICKS).map(str::to_owned).collect();
+                    let mut n = c.clicks.map_or(0, |v| crate::prefs::clicks_index(v) + 1);
+                    let key = format!("clicks{}/{}", it.id, c.id);
+                    if f.ui.dropdown(&key, &names, &mut n, d) {
+                        let scope = Scope::Links(format!("{}.{}", it.id, c.id));
+                        self.acts.push(Act::Choose(scope, n.checked_sub(1).map(|n| Clicks::ALL[n]), None));
+                    }
                 }
                 let mut on = c.enabled;
                 let b = r(x + w - 60.0, y + (h - 32.0) / 2.0, 44.0, 32.0);

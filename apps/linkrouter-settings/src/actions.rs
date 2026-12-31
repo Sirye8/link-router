@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
+use linkrouter_core::choices::{Clicks, Scope};
 use linkrouter_core::ipc::{Request, Response, Source};
 use linkrouter_core::state::{PauseChoice, unix_now};
 use linkrouter_core::{Context, config, edit};
@@ -47,6 +48,8 @@ pub enum Act {
     SetStartup(bool),
     SetSetting(&'static str, String),
     SetFlag(&'static str, bool),
+    /// For good, or with a pause length such as "1h". No clicks takes the choice back.
+    Choose(Scope, Option<Clicks>, Option<&'static str>),
     SetFallback(usize),
     OpenDefaultApps,
     SetRouting(bool),
@@ -280,6 +283,23 @@ fn run(p: &mut Panel, act: Act, h: HWND) {
         },
         Act::SetFlag(key, on) => {
             change(p, "Saved.", |t| config::edit_settings(t, &[(key, toml_edit::Value::from(on))]));
+        }
+        Act::Choose(scope, clicks, length) => {
+            let r = scope.checked().and_then(|scope| {
+                let until = length.and_then(PauseChoice::parse).map(|c| c.until(unix_now(), input::local_offset_secs()));
+                match ask(Request::SetChoice { scope: scope.clone(), clicks, until }) {
+                    // Without the engine, only a choice for good can be saved.
+                    Err(_) if until.is_none() && !p.status.engine_running => {
+                        let path = paths::config_file();
+                        let text = std::fs::read_to_string(&path).map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+                        edit::set_browser_choice(&text, &scope, clicks).and_then(|new| config::save_config_text(&path, &new))
+                    }
+                    other => other.map(drop),
+                }
+            });
+            p.report(r.map(|()| if clicks.is_some() { "Saved." } else { "Removed." }.to_owned()));
+            refresh_settings(p);
+            refresh_status(p);
         }
         Act::SetFallback(i) => {
             if let Some(id) = browsers().get(i).cloned() {

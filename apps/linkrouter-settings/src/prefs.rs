@@ -1,5 +1,7 @@
 //! General, Browser, Appearance, Advanced and About. A search looks through these.
 
+use linkrouter_core::choices::{Clicks, Scope};
+use linkrouter_core::state::{describe_remaining, unix_now};
 use linkrouter_ui::gfx::*;
 use linkrouter_ui::theme::{ACCENTS, Accent, Look, Material, THEMES, Theme};
 use linkrouter_ui::ui::*;
@@ -10,7 +12,97 @@ use crate::panel::*;
 
 const REPO: &str = "https://github.com/Sirye8/link-router";
 
+/// Names of `Clicks::ALL`, in that order.
+pub const CLICKS: [&str; 4] = ["Ask in a popup", "Open the app", "App, except on the site", "Stay in the browser"];
+const ASK_AGAIN: [(u32, &str); 6] =
+    [(0, "Every time"), (15, "After 15 minutes"), (60, "After an hour"), (240, "After 4 hours"), (1440, "After a day"), (10080, "After a week")];
+const LENGTHS: [(Option<&str>, &str); 4] = [(None, "Always"), (Some("1h"), "For 1 hour"), (Some("8h"), "For 8 hours"), (Some("tomorrow"), "Until tomorrow")];
+
+pub fn clicks_index(c: Clicks) -> usize {
+    Clicks::ALL.iter().position(|x| *x == c).unwrap_or(0)
+}
+
 impl Panel {
+    /// What links clicked inside a browser do, in general and by site.
+    fn browser_choices(&mut self, f: &mut Form, acts: &mut Vec<Act>) {
+        f.group("Links clicked in the browser");
+        let about = "The page opens as usual and a small popup offers the app, unless you choose otherwise. Links from other programs always go to the app.";
+        if let Some(n) = f.choice("When an app can open the link", about, &CLICKS, clicks_index(self.settings.browser_clicks)) {
+            acts.push(Act::SetSetting("browser_clicks", Clicks::ALL[n].id().into()));
+        }
+        let now = self.settings.ask_again_minutes;
+        let mut waits: Vec<(u32, String)> = ASK_AGAIN.iter().map(|(m, t)| (*m, t.to_string())).collect();
+        if !waits.iter().any(|w| w.0 == now) {
+            waits.push((now, format!("After {now} minutes")));
+        }
+        let names: Vec<&str> = waits.iter().map(|w| w.1.as_str()).collect();
+        let at = waits.iter().position(|w| w.0 == now).unwrap_or(0);
+        if let Some(n) = f.choice("Ask again on the same site", "Keeps the popup from showing up on every link.", &names, at) {
+            acts.push(Act::SetSetting("ask_again_minutes", waits[n].0.to_string()));
+        }
+
+        f.group("Choices by site and kind of link");
+        let time = unix_now();
+        let mut rows: Vec<(Scope, String, Clicks, Option<u64>)> = Vec::new();
+        for t in self.status.timed.iter().filter(|t| t.until > time) {
+            let name = match &t.scope {
+                Scope::Site(s) => s.clone(),
+                Scope::Links(k) => crate::data::links_name(k, &self.settings.integrations),
+            };
+            rows.push((t.scope.clone(), name, t.clicks, Some(t.until)));
+        }
+        rows.extend(self.settings.choices.iter().map(|(s, n, c)| (s.clone(), n.clone(), *c, None)));
+        for (scope, name, clicks, until) in rows {
+            let what = if matches!(scope, Scope::Site(_)) { "Every link to this site" } else { "This kind of link" };
+            let about = match until {
+                Some(t) => format!("{what}, for another {}", describe_remaining(t, time)),
+                None => format!("{what}, always"),
+            };
+            let a = f.row(&name, &about, 230.0 + 40.0);
+            let key = format!("choice{name}{}{}", until.is_some(), f.page);
+            let names: Vec<String> = CLICKS.iter().map(|s| s.to_string()).collect();
+            let mut n = clicks_index(clicks);
+            let list = r(a.x, a.y, 230.0, a.h);
+            if until.is_some() {
+                f.ui.s.text(CLICKS[n], list, BODY, f.ui.t.text2);
+            } else if f.ui.dropdown(&key, &names, &mut n, list) {
+                acts.push(Act::Choose(scope.clone(), Some(Clicks::ALL[n]), None));
+            }
+            let x = r(a.right() - 32.0, a.y, 32.0, 32.0);
+            let key = format!("{key}x");
+            if f.ui.icon_button(&key, glyph::CLOSE, x, f.ui.t.text2).clicked {
+                // Removing the timed one alone would also clear the lasting one, so put that back.
+                let lasting = until.and_then(|_| self.settings.choices.iter().find(|c| c.0 == scope).map(|c| c.2));
+                acts.push(Act::Choose(scope, lasting, None));
+            }
+            f.ui.tip(&key, "Remove this choice", x, f.ui.over(x));
+        }
+
+        // Adding a site.
+        let about = "Every link to the site and its subdomains. Kinds of links have their own choice on the Apps page.";
+        let site = self.texts.get("newsite").cloned().unwrap_or_default();
+        let mut text = site.clone();
+        let a = f.row("Add a site", about, 230.0);
+        f.ui.field("newsite", &mut text, "open.spotify.com", false, a);
+        if text != site {
+            self.texts.insert("newsite".into(), text.clone());
+        }
+        let ready = !text.trim().is_empty();
+        if ready {
+            let a = f.row("What its links do", "", 230.0 + 8.0 + 150.0 + 8.0 + 72.0);
+            let (mut n, mut l) = self.new_choice;
+            let names: Vec<String> = CLICKS.iter().map(|s| s.to_string()).collect();
+            let lengths: Vec<String> = LENGTHS.iter().map(|s| s.1.to_string()).collect();
+            f.ui.dropdown("newclicks", &names, &mut n, r(a.x, a.y, 230.0, a.h));
+            f.ui.dropdown("newlength", &lengths, &mut l, r(a.x + 238.0, a.y, 150.0, a.h));
+            self.new_choice = (n, l);
+            if f.ui.button("newadd", "Add", r(a.right() - 72.0, a.y, 72.0, a.h), Kind::Primary) {
+                acts.push(Act::Choose(Scope::Site(text), Some(Clicks::ALL[n]), LENGTHS[l].0));
+                self.texts.remove("newsite");
+            }
+        }
+    }
+
     pub fn general(&mut self, f: &mut Form) {
         let (st, cfg) = (&self.status, &self.settings);
         let mut acts = Vec::new();
@@ -97,6 +189,8 @@ impl Panel {
         if f.button("Check the connection", "Asks the engine what it sends the extension.", "Test", Kind::Normal) {
             acts.push(Act::TestBrowser);
         }
+
+        self.browser_choices(f, &mut acts);
 
         f.group("Install the extension");
         let steps = "In Brave, Chrome or Edge, open the extensions page (brave://extensions, chrome://extensions or edge://extensions), turn on Developer mode, choose Load unpacked and pick the folder below. Developer mode must stay on. Repeat for each browser and profile you use.";

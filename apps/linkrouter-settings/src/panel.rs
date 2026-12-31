@@ -130,6 +130,8 @@ pub struct Panel {
     pub toast: Option<Toast>,
     /// What is typed in a text box, until it is saved.
     pub texts: HashMap<String, String>,
+    /// The behaviour and length picked for a site that is being added.
+    pub new_choice: (usize, usize),
     pub acts: Vec<Act>,
     /// Screenshot mode: a fixed scale, and each frame is kept.
     pub shot: Option<f32>,
@@ -164,6 +166,7 @@ impl Panel {
             sure: None,
             toast: None,
             texts: HashMap::new(),
+            new_choice: (1, 0),
             acts: Vec::new(),
             shot: None,
             grabbed: None,

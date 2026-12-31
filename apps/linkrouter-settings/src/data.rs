@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use linkrouter_core::choices::{Clicks, Scope, Timed};
 use linkrouter_core::ipc::{Request, Response, VERSION};
 use linkrouter_core::model::{Catalog, Config, Match, Notices, Rule, Target, Verification};
 use linkrouter_core::state::{describe_remaining, unix_now};
@@ -37,6 +38,8 @@ pub struct Category {
     pub verified: &'static str,
     pub example: String,
     pub notes: String,
+    /// The choice for clicks in a browser, if this kind has its own.
+    pub clicks: Option<Clicks>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -128,6 +131,10 @@ pub struct Settings {
     pub game_programs: String,
     pub tracking: bool,
     pub private_windows: bool,
+    pub browser_clicks: Clicks,
+    pub ask_again_minutes: u32,
+    /// Choices for good: what they are about, how it is shown, and the choice.
+    pub choices: Vec<(Scope, String, Clicks)>,
     /// 0 full, 1 sites, 2 off
     pub history_mode: usize,
     pub history_days: u32,
@@ -147,6 +154,8 @@ pub struct Status {
     pub text: String,
     pub problem: String,
     pub links_waiting: usize,
+    /// Choices for clicks in a browser that end by themselves.
+    pub timed: Vec<Timed>,
     pub health: Vec<Line>,
     pub browser: Vec<Line>,
     pub is_default: bool,
@@ -213,6 +222,7 @@ pub fn load_settings(path: &Path, catalog: &Catalog) -> Settings {
                     },
                     example: c.tests.iter().find(|t| t.expect != "browser").map(|t| t.url.clone()).unwrap_or_default(),
                     notes: c.notes.clone().unwrap_or_default(),
+                    clicks: cfg.browser_links.get(&format!("{}.{}", i.id, c.id)).copied(),
                 }
             })
             .collect();
@@ -265,6 +275,11 @@ pub fn load_settings(path: &Path, catalog: &Catalog) -> Settings {
     b.game_programs = st.game_programs.join(", ");
     b.tracking = st.tracking_cleanup;
     b.private_windows = st.brave_private_windows;
+    b.browser_clicks = st.browser_clicks;
+    b.ask_again_minutes = st.ask_again_minutes;
+    let sites = cfg.browser_sites.iter().map(|(s, c)| (Scope::Site(s.clone()), s.clone(), *c));
+    let links = cfg.browser_links.iter().map(|(k, c)| (Scope::Links(k.clone()), links_name(k, &b.integrations), *c));
+    b.choices = sites.chain(links).collect();
     b.history_mode = match st.history.as_str() {
         "sites" => 1,
         "off" => 2,
@@ -281,6 +296,15 @@ pub fn load_settings(path: &Path, catalog: &Catalog) -> Settings {
         .map(|p| p.display().to_string().trim_start_matches(r"\\?\").to_owned())
         .unwrap_or_else(|| "Not found. Run `linkrouter install`.".into());
     b
+}
+
+/// "Spotify \u{203a} Albums" for `spotify.album`; a custom rule is its own name.
+pub fn links_name(key: &str, integrations: &[Integration]) -> String {
+    let found = key.split_once('.').and_then(|(app, cat)| {
+        let i = integrations.iter().find(|i| i.id == app)?;
+        Some(format!("{} \u{203a} {}", i.name, i.categories.iter().find(|c| c.id == cat)?.name))
+    });
+    found.unwrap_or_else(|| key.to_owned())
 }
 
 fn friendly_prog_id(id: &str) -> String {
@@ -513,6 +537,7 @@ pub fn setting_value(key: &str, text: &str) -> Result<toml_edit::Value, String> 
             }
             n.into()
         }
+        "ask_again_minutes" => text.parse::<i64>().map_err(|e| e.to_string())?.into(),
         "game_programs" => toml_edit::Value::Array(text.split(',').map(str::trim).filter(|p| !p.is_empty()).collect()),
         _ => text.trim().into(),
     })
@@ -545,6 +570,7 @@ fn engine_status() -> Status {
             b.routing_on = st.routing_enabled;
             b.paused = paused.is_some();
             b.links_waiting = st.links_waiting;
+            b.timed = st.browser_choices.clone();
             (b.title, b.text) = if let Some(t) = paused {
                 ("Paused".into(), format!("Links open in the browser for {}.", describe_remaining(t, now)))
             } else if !st.routing_enabled {
@@ -671,7 +697,7 @@ pub fn load_history(search: &str) -> History {
                         link: e.link.clone(),
                         source: match e.source.as_str() {
                             "windows" => "Windows",
-                            "brave" | "extension" => "Extension",
+                            "brave" | "extension" | "extension_menu" => "Extension",
                             "clipboard" => "Clipboard",
                             _ => "Command",
                         },

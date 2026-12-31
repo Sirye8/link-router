@@ -13,12 +13,14 @@ use windows::Win32::Foundation::RECT;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::w;
 
+use linkrouter_core::choices::{Clicks, Scope};
+
 use crate::appearance::Appearance;
 use crate::data::*;
 use crate::panel::{Page, Panel};
 
 fn cat(id: &str, name: &str, verified: &'static str, example: &str, on: bool) -> Category {
-    Category { id: id.into(), name: name.into(), enabled: on, verified, example: example.into(), notes: String::new() }
+    Category { id: id.into(), name: name.into(), enabled: on, verified, example: example.into(), notes: String::new(), clicks: None }
 }
 
 fn app(id: &str, name: &str, publisher: &str, scheme: &str, categories: Vec<Category>) -> Integration {
@@ -80,7 +82,13 @@ fn demo(p: &mut Panel) {
         apps_installed: 3,
         categories_on: 11,
         integrations: vec![
-            app("spotify", "Spotify", "Spotify AB", "spotify", spotify.iter().map(|c| cat(c.0, c.1, "Verified", c.2, c.3)).collect()),
+            app(
+                "spotify",
+                "Spotify",
+                "Spotify AB",
+                "spotify",
+                spotify.iter().map(|c| Category { clicks: (c.0 == "playlist").then_some(Clicks::Browser), ..cat(c.0, c.1, "Verified", c.2, c.3) }).collect(),
+            ),
             app(
                 "steam",
                 "Steam",
@@ -140,6 +148,11 @@ fn demo(p: &mut Panel) {
         shortcut: "Ctrl+Alt+L".into(),
         tracking: true,
         history_days: 30,
+        ask_again_minutes: 60,
+        choices: vec![
+            (Scope::Site("store.steampowered.com".into()), "store.steampowered.com".into(), Clicks::App),
+            (Scope::Links("spotify.playlist".into()), "Spotify \u{203a} Playlists".into(), Clicks::Browser),
+        ],
         resolve_short: true,
         catalog_updates: true,
         app_updates: true,
