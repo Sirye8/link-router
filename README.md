@@ -31,8 +31,8 @@ the desktop app is installed, but every click goes through the browser first.
 Link Router sits where your default browser would. When you click a link, it
 checks your rules and sends the link straight to the right app: Spotify, Steam,
 Discord, or any program you name. Everything else opens in your browser as
-before. In Brave, Chrome and Edge, a small extension does the same for links
-clicked inside web pages.
+before. In Brave, Chrome and Edge, a small extension covers links clicked inside
+web pages: the page opens as usual and a small popup offers the app.
 
 ## Highlights
 
@@ -45,9 +45,12 @@ clicked inside web pages.
 - **Your own rules.** Send a site to an app, a program, another browser, a Brave
   profile or a Brave container. Rules are checked from the top; drag to reorder,
   and try any link in the simulator before you rely on it.
-- **Browser extension.** Catches clicks inside Brave, Chrome and Edge too. A rule
-  can move a link from one browser to another, and Alt-click or the right-click
-  menu skips the rules once.
+- **Web versions still work.** A link clicked in Brave, Chrome or Edge opens
+  there, and a small popup asks if you want the app. It goes away on its own and
+  leaves that site alone for an hour, or as long as you set.
+- **A choice for each site.** Send every link on a site to the app, or only the
+  albums, for an hour, until tomorrow or always. You can also keep a site in the
+  browser for good. Set it in the popup, the extension's button or Settings.
 - **The browser is the safety net.** If an app is missing, closed or fails to start, the
   link opens in your fallback browser. Full-screen games hold links and open them
   when you are done.
@@ -119,8 +122,9 @@ Once it is the default for web links, there is nothing to do: click links as
 usual. Open **Link Router** from the Start menu or the tray icon to turn apps
 on or off, write rules, see recent links or pause routing.
 
-Hold **Alt** while clicking to open one link in the browser. Press
-**Ctrl+Alt+L** to route the link you just copied.
+Hold **Alt** while clicking to open one link in the browser without being asked.
+To send one straight to the app, right-click it and choose **Open in desktop
+application**. Press **Ctrl+Alt+L** to route the link you just copied.
 
 The same things work from a terminal:
 

@@ -37,7 +37,8 @@ for your user; it does not change your default browser.
 ## How a link travels
 
 1. Windows starts `linkrouter-handler.exe <link>` because Link Router is the
-   default for HTTP and HTTPS. In Brave, Chrome or Edge, the extension catches
+   default for HTTP and HTTPS. In Brave, Chrome or Edge, the page opens as usual
+   and `offer.js` shows the popup. Where you chose the app, `content.js` holds
    the click and sends it through `linkrouter-native-host.exe` instead. The
    helper works out which browser started it: a link whose rule opens that same
    browser is handed back, and one for any other browser or app is opened there.

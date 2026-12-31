@@ -112,6 +112,43 @@ Each value fills one argument and never splits into two. A value that would make
 an argument start with `-` or `/` is refused, so a link cannot turn into an
 option for the program.
 
+## Links clicked in a browser
+
+Links from other programs always follow the rules. For a link clicked inside
+Brave, Chrome or Edge, the extension first looks at what you chose for it:
+
+| Value | What a click does |
+|---|---|
+| `ask` | Opens the page as usual and offers the app in a small popup. This is the default |
+| `app` | Opens the app. The page you clicked on stays as it is |
+| `app-from-other-sites` | The same, but links clicked on the site itself open there, so you can still use its web version |
+| `browser` | Opens the page and never asks |
+
+`browser_clicks` in `[settings]` sets this for everything. These two sections
+change it for one site or one kind of link:
+
+```toml
+[browser_sites]
+"store.steampowered.com" = "app"       # the site and its subdomains
+"open.spotify.com" = "ask"
+
+[browser_links]
+"spotify.album" = "browser"            # app.category, as listed by `linkrouter catalog`
+"Work mail" = "app"                    # or the id of your own rule; its name if it has no id
+```
+
+A kind of link goes before its site, a longer site name goes before a shorter
+one, and `browser_clicks` comes last. Choices with a time limit, such as "for 1
+hour", go before lasting ones with the same name. They are kept in `state.toml`
+and end on their own.
+
+After the popup has shown on a site, it waits `ask_again_minutes` before it shows
+there again. Invitations are counted separately, so one is still offered while
+the rest of the site is waiting. Closing the browser starts the wait over.
+
+A choice only decides between the page and the app. Which app opens still comes
+from your rules and the apps you turned on.
+
 ## Settings
 
 Everything in `[settings]` can also be changed in the Settings window. A missing
@@ -122,6 +159,8 @@ key keeps its default, shown here.
 show_tray_icon = true                  # routing works the same without the icon
 notices = "first-three"                # "always", "first-three" (per link type) or "never"
 bypass_key = "alt"                     # hold while clicking to open in the browser; "off" to turn off
+browser_clicks = "ask"                 # links clicked in a browser: "ask", "app", "app-from-other-sites" or "browser"
+ask_again_minutes = 60                 # how long the popup leaves a site alone; 0 asks every time
 open_copied_link_shortcut = "Ctrl+Alt+L"   # routes the link on the clipboard; "" to turn off
 game_mode = "hold"                     # "hold" keeps links until a full-screen game ends; "open" opens them at once
 game_programs = []                     # extra games by file name, such as ["eldenring.exe"]
