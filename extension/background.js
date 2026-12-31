@@ -64,8 +64,39 @@ function disconnected(error) {
   publish();
 }
 
+// ---- updates ----
+
+let reloading = false;
+
+/**
+ * Updating the desktop app replaces this extension's files, but the browser
+ * keeps running the old ones. The manifest is read from the folder each time,
+ * so a different version there means it is time to reload.
+ */
+async function reloadIfUpdated() {
+  if (reloading) return;
+  reloading = true;
+  try {
+    const onDisk = async () => (await (await fetch(chrome.runtime.getURL("manifest.json"), { cache: "no-store" })).json()).version;
+    const version = await onDisk();
+    const { reloadedFor } = await chrome.storage.local.get("reloadedFor");
+    // Tried once already: the browser did not take that version, so don't go round in circles.
+    if (version === chrome.runtime.getManifest().version || version === reloadedFor) return;
+    // Let the installer finish copying, and any link being opened finish too.
+    do await new Promise((r) => setTimeout(r, 2000));
+    while (waiting.size);
+    await chrome.storage.local.set({ reloadedFor: await onDisk() });
+    chrome.runtime.reload();
+  } catch (_) {
+    // The files are being replaced right now. The next message from the helper tries again.
+  } finally {
+    reloading = false;
+  }
+}
+
 function onHostMessage(msg) {
   if (msg.req === 0) {
+    reloadIfUpdated();
     if (msg.type === "state") {
       state = msg.connected
         ? { connected: true, error: null, ...msg.state }

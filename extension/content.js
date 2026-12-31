@@ -21,6 +21,8 @@
   });
 
   function active() {
+    // Gone once the extension was reloaded under this page. Nothing would answer, so leave clicks alone.
+    if (!chrome.runtime || !chrome.runtime.id) return false;
     if (!st || !st.connected || !st.routing_on) return false;
     if (st.paused_until && st.paused_until * 1000 > Date.now()) return false;
     return !incognito || st.private_windows;

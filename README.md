@@ -109,9 +109,10 @@ Each file has a `.sha256` checksum and a `.sig` signature next to it.
 
 **Updating:** run `linkrouter update`, or run the new setup file, which tells
 you which version it replaces. Your rules and settings stay. `update` installs a
-release only if its signature matches. Both also replace the extension's files,
-but the browser keeps using the old ones until you press **Reload** on its
-extensions page.
+release only if its signature matches. Both also update the extension, which
+reloads itself if you loaded it from the program folder. Coming from 1.3 or
+older, press **Reload** on the browser's extensions page once. Pages that were
+open during an update need a refresh before the popup works on them.
 
 **Removing it:** find Link Router in Windows' list of installed apps, or press
 **Remove** in **Settings › Advanced**. A small window removes it and asks whether

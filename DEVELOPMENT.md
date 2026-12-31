@@ -85,8 +85,9 @@ don't commit those.
 
 ## Releases
 
-1. Set the version in `Cargo.toml` (`MAJOR.MINOR.0`) and commit it as
-   `chore(release): set version to MAJOR.MINOR`.
+1. Set the version in `Cargo.toml` (`MAJOR.MINOR.0`) and `extension/manifest.json`
+   (`MAJOR.MINOR`), and commit it as `chore(release): set version to MAJOR.MINOR`.
+   The extension reloads itself only when the version in its manifest changes.
 2. If dependencies changed, run `python tools/notices.py` and commit NOTICE and
    `licenses/`.
 3. Run `powershell -File tools\package.ps1`. It writes `LinkRouter-MAJOR.MINOR-setup.exe`,
