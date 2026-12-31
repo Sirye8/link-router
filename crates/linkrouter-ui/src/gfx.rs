@@ -384,7 +384,7 @@ impl Pixels {
         }
         let best = bins.iter().max_by(|a, b| a.3.total_cmp(&b.3))?;
         let enough = self.data.len() as f32 / 12.0 * 0.01;
-        (best.3 > enough).then(|| Rgba(best.0 / best.3, best.1 / best.3, best.2 / best.3, 1.0))
+        (best.3 > enough).then_some(Rgba(best.0 / best.3, best.1 / best.3, best.2 / best.3, 1.0))
     }
 }
 
