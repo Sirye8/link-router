@@ -46,8 +46,9 @@ web pages: the page opens as usual and a small popup offers the app.
   profile or a Brave container. Rules are checked from the top; drag to reorder,
   and try any link in the simulator before you rely on it.
 - **Web versions still work.** A link clicked in Brave, Chrome or Edge opens
-  there, and a small popup asks if you want the app. It goes away on its own and
-  leaves that site alone for an hour, or as long as you set.
+  there, and a small popup asks if you want the app. It stays until you answer or
+  close it. After three popups in ten minutes it leaves that site alone for
+  30 minutes, or as long as you set.
 - **A choice for each site.** Send every link on a site to the app, or only the
   albums, for an hour, until tomorrow or always. You can also keep a site in the
   browser for good. Set it in the popup, the extension's button or Settings.

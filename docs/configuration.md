@@ -142,9 +142,13 @@ one, and `browser_clicks` comes last. Choices with a time limit, such as "for 1
 hour", go before lasting ones with the same name. They are kept in `state.toml`
 and end on their own.
 
-After the popup has shown on a site, it waits `ask_again_minutes` before it shows
-there again. Invitations are counted separately, so one is still offered while
-the rest of the site is waiting. Closing the browser starts the wait over.
+The popup stays on top of the page until you answer it, close it, or go to a page
+no app can open. Once it has shown three times on a site within ten minutes, it
+leaves that site alone for `ask_again_minutes`. The extension's toolbar button
+shows the count or the time left and can reset it, for one site or all of them.
+Invitations are counted separately, so one is still offered while the rest of the
+site is on cooldown. Holding Alt on a link starts the cooldown at once. Closing
+the browser clears it.
 
 A choice only decides between the page and the app. Which app opens still comes
 from your rules and the apps you turned on.
@@ -160,7 +164,7 @@ show_tray_icon = true                  # routing works the same without the icon
 notices = "first-three"                # "always", "first-three" (per link type) or "never"
 bypass_key = "alt"                     # hold while clicking to open in the browser; "off" to turn off
 browser_clicks = "ask"                 # links clicked in a browser: "ask", "app", "app-from-other-sites" or "browser"
-ask_again_minutes = 60                 # how long the popup leaves a site alone; 0 asks every time
+ask_again_minutes = 30                 # cooldown after three popups on a site in ten minutes; 0 for none
 open_copied_link_shortcut = "Ctrl+Alt+L"   # routes the link on the clipboard; "" to turn off
 game_mode = "hold"                     # "hold" keeps links until a full-screen game ends; "open" opens them at once
 game_programs = []                     # extra games by file name, such as ["eldenring.exe"]
