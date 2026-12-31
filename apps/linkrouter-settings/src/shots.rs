@@ -148,7 +148,7 @@ fn demo(p: &mut Panel) {
         shortcut: "Ctrl+Alt+L".into(),
         tracking: true,
         history_days: 30,
-        ask_again_minutes: 60,
+        ask_again_minutes: 30,
         choices: vec![
             (Scope::Site("store.steampowered.com".into()), "store.steampowered.com".into(), Clicks::App),
             (Scope::Links("spotify.playlist".into()), "Spotify \u{203a} Playlists".into(), Clicks::Browser),

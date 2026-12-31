@@ -195,7 +195,7 @@ impl Service {
             sites: loaded.as_ref().map_or(Some(Vec::new()), |l| l.router.candidate_sites()),
             hold: loaded.as_ref().map_or(Some(Vec::new()), |l| Choices::new(&l.config, &inner.state.browser_choices, now).hold(&l.router)),
             browser_clicks: loaded.as_ref().map_or(Clicks::default(), |l| l.config.settings.browser_clicks),
-            ask_again_minutes: loaded.as_ref().map_or(60, |l| l.config.settings.ask_again_minutes),
+            ask_again_minutes: loaded.as_ref().map_or(30, |l| l.config.settings.ask_again_minutes),
             private_windows: loaded.as_ref().is_some_and(|l| l.config.settings.brave_private_windows),
         }
     }

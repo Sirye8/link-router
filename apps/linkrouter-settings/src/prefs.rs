@@ -14,8 +14,15 @@ const REPO: &str = "https://github.com/Sirye8/link-router";
 
 /// Names of `Clicks::ALL`, in that order.
 pub const CLICKS: [&str; 4] = ["Ask in a popup", "Open the app", "App, except on the site", "Stay in the browser"];
-const ASK_AGAIN: [(u32, &str); 6] =
-    [(0, "Every time"), (15, "After 15 minutes"), (60, "After an hour"), (240, "After 4 hours"), (1440, "After a day"), (10080, "After a week")];
+const ASK_AGAIN: [(u32, &str); 7] = [
+    (0, "Every time"),
+    (15, "After 15 minutes"),
+    (30, "After 30 minutes"),
+    (60, "After an hour"),
+    (240, "After 4 hours"),
+    (1440, "After a day"),
+    (10080, "After a week"),
+];
 const LENGTHS: [(Option<&str>, &str); 4] = [(None, "Always"), (Some("1h"), "For 1 hour"), (Some("8h"), "For 8 hours"), (Some("tomorrow"), "Until tomorrow")];
 
 pub fn clicks_index(c: Clicks) -> usize {
@@ -37,7 +44,9 @@ impl Panel {
         }
         let names: Vec<&str> = waits.iter().map(|w| w.1.as_str()).collect();
         let at = waits.iter().position(|w| w.0 == now).unwrap_or(0);
-        if let Some(n) = f.choice("Ask again on the same site", "Keeps the popup from showing up on every link.", &names, at) {
+        if let Some(n) =
+            f.choice("Ask again on the same site", "How long the popup leaves a site alone after showing there three times in ten minutes.", &names, at)
+        {
             acts.push(Act::SetSetting("ask_again_minutes", waits[n].0.to_string()));
         }
 

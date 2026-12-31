@@ -44,7 +44,7 @@ const CLICKS = [
   ["app-from-other-sites", "App, except on the site"],
   ["browser", "Stay in the browser"],
 ];
-const AGAIN = [[0, "Every time"], [15, "After 15 minutes"], [60, "After an hour"], [240, "After 4 hours"], [1440, "After a day"], [10080, "After a week"]];
+const AGAIN = [[0, "Every time"], [15, "After 15 minutes"], [30, "After 30 minutes"], [60, "After an hour"], [240, "After 4 hours"], [1440, "After a day"], [10080, "After a week"]];
 let page = null; // the choice block of the last "explained" reply
 let here = null; // { url, app, incognito } of the page, if an app can open it
 
@@ -61,7 +61,7 @@ function showGeneral(st) {
   $("routing").value = st.routing_on ? "on" : "off";
   $("general").replaceChildren(...CLICKS.map(([v, t]) => option(v, t)));
   $("general").value = st.browser_clicks || "ask";
-  const minutes = st.ask_again_minutes ?? 60;
+  const minutes = st.ask_again_minutes ?? 30;
   const waits = AGAIN.some(([m]) => m === minutes) ? AGAIN : [...AGAIN, [minutes, `After ${minutes} minutes`]];
   $("again").replaceChildren(...waits.map(([v, t]) => option(v, t)));
   $("again").value = String(minutes);
@@ -144,6 +144,30 @@ async function showPage(st) {
   showChoices(r, tab);
 }
 
+let cooldownKey = null; // what the Reset button of this page clears
+
+/** How often the popup showed on this page's site, and which sites it leaves alone. */
+async function showCooldown(st) {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const url = tab && /^https?:/.test(tab.url || "") ? tab.url : null;
+  const c = st.connected ? await chrome.runtime.sendMessage({ type: "cooldown", url }) : null;
+  cooldownKey = c && c.key;
+  $("cooldown").hidden = !cooldownKey;
+  if (!c) return;
+  const left = c.until ? untilText(c.until / 1000 + 30) : "";
+  if (c.off) $("cooldown-text").textContent = "Popup: no cooldown, it shows every time";
+  else if (c.until) $("cooldown-text").textContent = `Popup: on cooldown for ${left}`;
+  else $("cooldown-text").textContent = `Popup: shown ${c.shown} of ${c.limit} times in ${c.minutes} min`;
+  $("cooldown-reset").disabled = c.off || (!c.until && !c.shown);
+  $("resting").textContent = c.resting ? `On cooldown on ${c.resting} site${c.resting === 1 ? "" : "s"}` : "No site is on cooldown";
+  $("resting-reset").disabled = !c.resting;
+}
+
+async function resetCooldown(key) {
+  await chrome.runtime.sendMessage({ type: "cooldown-reset", key });
+  refresh();
+}
+
 async function showStatus(st) {
   if (!st.connected) return;
   const r = await host({ type: "status" });
@@ -162,7 +186,7 @@ async function showStatus(st) {
 async function refresh() {
   const st = await showState();
   showGeneral(st);
-  await Promise.all([showPage(st), showStatus(st)]);
+  await Promise.all([showPage(st), showStatus(st), showCooldown(st)]);
 }
 
 document.querySelectorAll("[data-pause]").forEach((b) =>
@@ -176,6 +200,8 @@ $("for-links").addEventListener("change", (e) => choose(e.target, { links: page.
 $("open").addEventListener("click", openHere);
 $("general").addEventListener("change", (e) => setGeneral({ clicks: e.target.value }));
 $("again").addEventListener("change", (e) => setGeneral({ ask_again_minutes: Number(e.target.value) }));
+$("cooldown-reset").addEventListener("click", () => resetCooldown(cooldownKey));
+$("resting-reset").addEventListener("click", () => resetCooldown(null));
 $("routing").addEventListener("change", async (e) => {
   await host({ type: "set_routing", enabled: e.target.value === "on" });
   setTimeout(refresh, 300);

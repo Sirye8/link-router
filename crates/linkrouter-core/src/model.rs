@@ -210,7 +210,7 @@ pub struct Settings {
     pub bypass_key: String,
     /// What a click in a browser does when an app could open the link.
     pub browser_clicks: Clicks,
-    /// Minutes before the popup may offer the app again on the same site. 0 means every time.
+    /// Minutes the popup leaves a site alone after showing there three times in ten minutes. 0 means it always shows.
     pub ask_again_minutes: u32,
     /// Shortcut that routes the link on the clipboard, such as "Ctrl+Alt+L". Empty turns it off.
     pub open_copied_link_shortcut: String,
@@ -240,7 +240,7 @@ impl Default for Settings {
             notices: Notices::FirstThree,
             bypass_key: "alt".into(),
             browser_clicks: Clicks::Ask,
-            ask_again_minutes: 60,
+            ask_again_minutes: 30,
             open_copied_link_shortcut: "Ctrl+Alt+L".into(),
             game_mode: GameMode::Hold,
             game_programs: Vec::new(),

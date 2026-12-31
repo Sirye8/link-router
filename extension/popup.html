@@ -29,12 +29,14 @@
       </label>
       <p id="choice-error" class="bad" role="alert" hidden></p>
     </div>
+    <div class="line" id="cooldown" hidden><span id="cooldown-text" role="status"></span><button id="cooldown-reset">Reset</button></div>
   </section>
 
   <details class="box" id="everywhere" hidden>
     <summary>Every other site</summary>
     <label><span>When an app can open a link</span><select id="general"></select></label>
-    <label><span>Ask again on the same site</span><select id="again"></select></label>
+    <label><span>After 3 popups in 10 minutes, ask again</span><select id="again"></select></label>
+    <div class="line"><span id="resting" role="status"></span><button id="resting-reset">Reset all</button></div>
     <p id="general-error" class="bad" role="alert" hidden></p>
   </details>
 

@@ -133,29 +133,79 @@ function ask(body, onWorking) {
 
 // ---- the "Open in" popup ----
 
-// When each site was last asked about. Kept in memory by the browser and gone when it closes.
-const lastAsked = async () => (await chrome.storage.session.get("asked")).asked || {};
+// A site gets a rest after the popup showed there this often in this time.
+const SHOW_LIMIT = 3;
+const SHOW_WINDOW = 10 * 60000; // ms
 
-async function markAsked(key) {
-  const asked = await lastAsked();
-  const now = Date.now();
-  // Old entries are of no use once the longest wait has passed.
-  for (const k in asked) if (now - asked[k] > 7 * 86400000) delete asked[k];
-  asked[key] = now;
-  await chrome.storage.session.set({ asked });
+/**
+ * What the popup did on each site: { times: [when it showed], rest: when its
+ * rest began or 0 }. Kept in memory by the browser and gone when it closes.
+ */
+const readShown = async () => (await chrome.storage.session.get("shown")).shown || {};
+const restLength = () => (state.ask_again_minutes ?? 30) * 60000;
+
+/** When the rest of a site ends, or 0 if the popup may show. */
+function restsUntil(entry) {
+  const until = entry && entry.rest ? entry.rest + restLength() : 0;
+  return until > Date.now() ? until : 0;
+}
+const recentTimes = (entry) => (entry ? entry.times.filter((t) => Date.now() - t < SHOW_WINDOW) : []);
+
+let lastChange = Promise.resolve();
+/** Changes the record, one change at a time so that two tabs don't undo each other's. */
+function changeShown(change) {
+  lastChange = lastChange
+    .then(async () => {
+      const shown = await readShown();
+      change(shown);
+      for (const k in shown) if (!restsUntil(shown[k]) && !recentTimes(shown[k]).length) delete shown[k];
+      await chrome.storage.session.set({ shown });
+    })
+    .catch(() => {});
+  return lastChange;
 }
 
-/** What the popup on a page needs, or null if it should not appear. */
-async function offerFor(url, inside) {
+/** Counts one popup. The last one allowed starts the rest. */
+const countShown = (key) =>
+  changeShown((shown) => {
+    if (!restLength() || restsUntil(shown[key])) return;
+    const times = [...recentTimes(shown[key]), Date.now()];
+    shown[key] = times.length >= SHOW_LIMIT ? { times: [], rest: Date.now() } : { times, rest: 0 };
+  });
+
+const startRest = (key) => changeShown((shown) => (shown[key] = { times: [], rest: Date.now() }));
+
+// Invitations can be lost by staying in the browser, so they are counted apart from the rest of the site.
+const keyOf = (r) => (r.sensitive ? `${r.choice.site} ${r.choice.key}` : r.choice.site);
+
+/** For the toolbar popup: how the page at `url` stands, and how many sites are resting. */
+async function cooldown(url) {
+  await lastChange;
+  const shown = await readShown();
+  const r = url ? await ask({ type: "explain", url }) : {};
+  const key = r.type === "explained" && r.app && r.choice ? keyOf(r) : null;
+  const entry = shown[key];
+  return {
+    key,
+    shown: recentTimes(entry).length,
+    limit: SHOW_LIMIT,
+    minutes: SHOW_WINDOW / 60000,
+    until: restsUntil(entry),
+    off: !restLength(),
+    resting: Object.values(shown).filter(restsUntil).length,
+  };
+}
+
+/** What the popup on a page needs, or null if it should not appear. `showing`: one is still waiting there. */
+async function offerFor(url, inside, showing) {
   const r = await ask({ type: "explain", url });
   const c = r.type === "explained" && r.app && r.choice;
   if (!c || c.quiet || c.clicks === "browser") return null;
   // These open the app from elsewhere. Moving around the site itself is no reason to ask.
   if (c.clicks !== "ask" && inside) return null;
-  // Invitations can be lost by staying in the browser, so they don't wait for the rest of the site.
-  const key = r.sensitive ? `${c.site} ${c.key}` : c.site;
-  const wait = (state.ask_again_minutes ?? 60) * 60000;
-  if (wait && Date.now() - ((await lastAsked())[key] || 0) < wait) return null;
+  const key = keyOf(r);
+  await lastChange;
+  if (!showing && restsUntil((await readShown())[key])) return null;
   return { app: r.app, kind: r.kind, site: c.site, links: c.key, mark: key };
 }
 
@@ -176,14 +226,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       return false;
     }
     case "offer":
-      offerFor(msg.url, !!msg.inside).then(sendResponse, () => sendResponse(null));
+      offerFor(msg.url, !!msg.inside, !!msg.showing).then(sendResponse, () => sendResponse(null));
       return true;
     case "asked":
-      markAsked(msg.mark);
+      countShown(msg.mark);
       return false;
     case "quiet":
-      markAsked(msg.host);
+      startRest(msg.host);
       return false;
+    case "cooldown":
+      cooldown(msg.url).then(sendResponse, () => sendResponse(null));
+      return true;
+    case "cooldown-reset":
+      changeShown((shown) => {
+        for (const k in shown) if (!msg.key || k === msg.key) delete shown[k];
+      }).then(() => sendResponse(true));
+      return true;
     case "host":
       ask(msg.body).then(sendResponse);
       return true;
