@@ -29,6 +29,8 @@ pub enum Source {
     /// Saved as "brave" before version 1.1.
     #[serde(alias = "brave")]
     Extension,
+    /// Sent to the app on purpose, from the extension's popup or right-click menu.
+    ExtensionMenu,
     /// Opened from the clipboard.
     Clipboard,
     /// `linkrouter open`.

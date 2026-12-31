@@ -566,7 +566,7 @@ impl Service {
         if settings.bypass_key == "off" {
             ctx.bypass = false;
         }
-        // "Open copied link" and the command line are direct requests and work while paused.
+        // "Open copied link", the extension's menu and the command line are direct requests and work while paused.
         if matches!(source, Source::Windows | Source::Extension) && self.lock().state.paused(unix_now()) {
             ctx.paused = true;
         }
@@ -593,7 +593,9 @@ impl Service {
                 Err(e) => return Response::Error { message: e },
             }
         }
-        let verdict = self.lock().guard.check(url, Instant::now());
+        let clicked = matches!(source, Source::Extension | Source::ExtensionMenu);
+        let now = Instant::now();
+        let verdict = if clicked { self.lock().guard.check_click(url, now) } else { self.lock().guard.check(url, now) };
         let mut decision = match loaded.router.route(url, ctx) {
             Ok(d) => d,
             Err(e) => return Response::Error { message: e },

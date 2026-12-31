@@ -34,6 +34,13 @@ impl Guard {
         Self { double_click, loop_window, incoming: VecDeque::new(), handed_out: VecDeque::new() }
     }
 
+    /// Like `check`, for a link the user clicked in a browser. No application
+    /// can send a link that way, so it is never a loop.
+    pub fn check_click(&mut self, url: &str, now: Instant) -> Verdict {
+        self.handed_out.retain(|(_, u)| u != url);
+        self.check(url, now)
+    }
+
     /// Call for every link that arrives, before routing it.
     pub fn check(&mut self, url: &str, now: Instant) -> Verdict {
         self.expire(now);
@@ -89,6 +96,16 @@ mod tests {
         assert_eq!(g.check(A, t + Duration::from_secs(2)), Verdict::Route);
         g.handed_out(A, t + Duration::from_secs(3));
         assert_eq!(g.check(A, t + Duration::from_secs(9)), Verdict::Route);
+    }
+
+    #[test]
+    fn clicking_again_in_a_browser_is_not_a_loop() {
+        let mut g = Guard::default();
+        let t = Instant::now();
+        assert_eq!(g.check_click(A, t), Verdict::Route);
+        g.handed_out(A, t);
+        assert_eq!(g.check_click(A, t + Duration::from_millis(200)), Verdict::Duplicate);
+        assert_eq!(g.check_click(A, t + Duration::from_secs(3)), Verdict::Route);
     }
 
     #[test]

@@ -341,7 +341,7 @@ fn route(url: &str, bypass: bool, private: bool, menu: bool, page: Option<String
         Err(why) => return not_handled(why.describe()),
     };
     let ctx = Context { bypass, private, ..Context::default() };
-    let source = if menu { Source::CommandLine } else { Source::Extension };
+    let source = if menu { Source::ExtensionMenu } else { Source::Extension };
     if let Err(e) = engine.send(Request::Route { url: url.to_owned(), ctx, source, page }) {
         return not_handled(e);
     }
